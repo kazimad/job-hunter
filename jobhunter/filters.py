@@ -45,8 +45,9 @@ def quick_check(job: Job, cfg: dict) -> str:
 
 
 def full_check(job: Job, cfg: dict) -> str:
-    if cfg.get("remote_only") and job.workplace != "remote":
-        return f"work mode: {job.workplace or 'unknown'}"
+    # hybrid / office are rejected; an unstated work mode passes — the cover letter then proposes full remote
+    if cfg.get("remote_only") and job.workplace in ("hybrid", "office"):
+        return f"work mode: {job.workplace}"
     # International boards say where the remote candidate may live ("USA only", "Europe", "Worldwide")
     ok_locations = cfg.get("location_ok_any", [])
     # a bare "Remote" / "Remote job" without a country restricts nothing

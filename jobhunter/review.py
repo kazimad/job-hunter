@@ -89,6 +89,8 @@ def card(r, cv_root: Path) -> str:
         mail = f'<a class="btn" href="mailto:{esc(job.apply_email)}?subject={urllib.parse.quote("Application: " + job.title)}">Email {esc(job.apply_email)}</a>'
     cov = f'<span class="cov">ATS {esc(info.get("coverage"))}%</span>' if info.get("coverage") else ""
     why = f'<div class="why">{esc(r["reason"])}</div>' if r["reason"] else ""
+    if not job.workplace:
+        why += '<div class="why">Формат работы не указан — в cover letter предложен полный remote</div>'
     emb = f'<div class="m">Приукрашено: {esc(info.get("embellishments"))}</div>' if info.get("embellishments") else ""
     actions = ""
     if r["status"] == "cv_ready":

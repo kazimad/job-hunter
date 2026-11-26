@@ -103,7 +103,7 @@ def _row_values(row, legacy: Dict[str, str]) -> dict:
         "Компания": job.company,
         "Должность": job.title,
         "Сайт": job.source,
-        "Формат": job.workplace,
+        "Формат": job.workplace or "не указан",
         "Зарплата": " ".join(x for x in [job.salary, f"({job.rate_pln_h})" if job.rate_pln_h else ""] if x),
         "Вакансия": job.url,
         "Отклик": job.apply_url or job.url,
