@@ -126,20 +126,56 @@ def _set_link(cell, url: str, label: str) -> None:
     cell.font = Font(color="0563C1", underline="single")
 
 
-def legacy_companies(cfg: dict) -> Dict[str, str]:
-    """Companies from your old manual tracking sheet -> short note."""
-    p = cfg.get("legacy_tracking_sheet")
-    if not p or not Path(p).expanduser().exists():
-        return {}
-    out: Dict[str, str] = {}
-    try:
-        ws = load_workbook(Path(p).expanduser(), read_only=True).active
-        for r in ws.iter_rows(min_row=2, values_only=True):
-            if r and r[0] and r[5]:
-                out[str(r[0]).strip().lower()] = f"Раньше: {r[1]} ({r[2]}) — {r[5]}"
-    except Exception:
-        pass
+_legacy_cache: Optional[List[dict]] = None
+
+
+def legacy_applications(cfg: dict) -> List[dict]:
+    """Applications from your manual tracking sheets (config "legacy_tracking_sheets").
+
+    Columns are found by header name (company / title / work type / status). Any column whose header
+    mentions a password is never read.
+    """
+    global _legacy_cache
+    if _legacy_cache is not None:
+        return _legacy_cache
+    paths = list(cfg.get("legacy_tracking_sheets") or [])
+    if cfg.get("legacy_tracking_sheet"):
+        paths.append(cfg["legacy_tracking_sheet"])
+    out: List[dict] = []
+    for p in dict.fromkeys(paths):
+        path = Path(p).expanduser()
+        if not path.exists():
+            continue
+        try:
+            ws = load_workbook(path, read_only=True).active
+            rows = ws.iter_rows(values_only=True)
+            header = [str(h or "").strip().lower() for h in next(rows)]
+
+            def col(*names):
+                for i, h in enumerate(header):
+                    if "password" in h or "парол" in h:
+                        continue
+                    if any(n in h for n in names):
+                        return i
+                return None
+            ci, ti, wi, si = col("company"), col("title", "tittle"), col("work type", "location"), col("status")
+            if ci is None or ti is None:
+                continue
+            for r in rows:
+                if not r or ci >= len(r) or not r[ci] or not r[ti]:
+                    continue
+                out.append({"company": str(r[ci]).strip(), "title": str(r[ti]).strip(),
+                            "work": str(r[wi]).strip() if wi is not None and r[wi] else "",
+                            "status": str(r[si]).strip() if si is not None and r[si] else "applied"})
+        except Exception:
+            continue
+    _legacy_cache = out
     return out
+
+
+def legacy_companies(cfg: dict) -> Dict[str, str]:
+    """Company (lowercase) -> short note about the earlier application."""
+    return {a["company"].lower(): f"Раньше: {a['title']} ({a['work']}) — {a['status']}" for a in legacy_applications(cfg)}
 
 
 def sync(cfg: dict) -> Optional[str]:

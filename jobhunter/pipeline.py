@@ -59,6 +59,8 @@ def fetch(cfg: dict) -> dict:
                 if dup:
                     reason = f"duplicate of {dup}"
             if not reason:
+                reason = already_applied(cfg, job)
+            if not reason:
                 cap = int(cfg.get("max_per_company", 0) or 0)
                 if cap and _company_count(con, job) >= cap:
                     reason = f"already {cap} vacancies from this company in the queue"
@@ -94,6 +96,16 @@ def _duplicate_of(con, job) -> str:
     return ""
 
 
+def already_applied(cfg: dict, job) -> str:
+    """Same company + same title as an application in your manual tracking sheets."""
+    from .excel import legacy_applications
+    c, t = _norm(job.company, _COMPANY_NOISE), _norm(job.title, _TITLE_NOISE)
+    for a in legacy_applications(cfg):
+        if _norm(a["company"], _COMPANY_NOISE) == c and _norm(a["title"], _TITLE_NOISE) == t:
+            return f"already applied earlier (tracking sheet: {a['status']})"
+    return ""
+
+
 def _company_count(con, job) -> int:
     c = _norm(job.company, _COMPANY_NOISE)
     rows = con.execute("SELECT company FROM jobs WHERE status IN ('matched','cv_ready','applied','cv_error') AND key != ?", (job.key,))
@@ -121,7 +133,7 @@ def recheck(cfg: dict) -> dict:
     for row in db.by_status(con, "matched"):
         job = db.job_from_row(row)
         stats["checked"] += 1
-        reason = quick_check(job, cfg) or full_check(job, cfg)
+        reason = quick_check(job, cfg) or full_check(job, cfg) or already_applied(cfg, job)
         db.save_job(con, job)  # keeps the computed PLN/h rate
         if reason:
             db.set_status(con, job.key, "rejected", reason)
@@ -143,6 +155,9 @@ def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
         job = db.job_from_row(row)
         if avoided_company(job.company, cfg):
             db.set_status(con, job.key, "rejected", f"avoided company: {avoided_company(job.company, cfg)}")
+            continue
+        if already_applied(cfg, job):
+            db.set_status(con, job.key, "rejected", already_applied(cfg, job))
             continue
         log.info("Tailoring CV: %s | %s", job.title, job.company)
         status, info = tailor(job, cfg)

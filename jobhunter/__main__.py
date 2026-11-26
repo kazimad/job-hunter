@@ -8,7 +8,7 @@ import traceback
 
 import html
 
-from . import db, excel, reasons, telegram
+from . import attention, db, excel, reasons, telegram
 from .pipeline import fetch, notify, recheck, tailor_matched
 from .review import serve
 
@@ -44,6 +44,9 @@ def report(f: dict = None, t: dict = None, excel_err: str = None) -> tuple:
     pending = len(db.by_status(db.connect(), "cv_ready"))
     if pending:
         lines.append(f"В очереди на отклик: {pending} → ./jh review")
+    att = sum(len(v) for v in attention.collect(load_cfg()).values())
+    if att:
+        lines.append(f"Требуют внимания: {att}")
     if excel_err:
         lines.append(excel_err)
     subtitle = ", ".join(parts).capitalize()
@@ -75,11 +78,22 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
             out.append(f"⏳ Ещё ждут CV: {t['left']} (сделаются в следующий запуск или ./jh tailor)")
     pending = len(db.by_status(db.connect(), "cv_ready"))
     out.append(f"📬 В очереди на отклик: <b>{pending}</b> → <code>./jh review</code>" if pending else "📭 Очередь на отклик пуста")
+    sec = attention.collect(load_cfg())
+    att = sum(len(v) for v in sec.values())
+    if att:
+        out.append(f"👀 Требуют внимания: <b>{att}</b> (файл «Требуют внимания.txt»)")
+        out += [f"   – {e(k.split(' — ')[0])}: {len(v)}" for k, v in sec.items() if v]
     if excel_err:
         out.append("⚠️ " + e(excel_err))
     if (f and f["errors"]) or (t and t["cv_error"]) or excel_err:
         out[0] = "⚠️ " + out[0] + " (с ошибками)"
     return "\n".join(out)
+
+
+def refresh_docs(cfg: dict) -> int:
+    """Rewrite the two Desktop documents; returns the number of items needing attention."""
+    reasons.write(cfg)
+    return attention.write(cfg)
 
 
 def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None) -> None:
@@ -101,6 +115,7 @@ def main(argv=None) -> int:
     r.add_argument("--limit", type=int, default=0)
     sub.add_parser("review", help="Open the local approval queue in the browser")
     sub.add_parser("excel", help="Sync the Excel tracker on the Desktop now")
+    sub.add_parser("attention", help="Write the 'needs your attention' document to the Desktop folder")
     sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
@@ -115,16 +130,17 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "fetch":
             f = fetch(cfg)
-            reasons.write(cfg)
+            refresh_docs(cfg)
             announce("Job Hunter — поиск завершён", f=f)
         elif a.cmd == "tailor":
             t = tailor_matched(cfg, a.limit, a.key)
+            refresh_docs(cfg)
             err = excel.sync(cfg)
             announce("Job Hunter — резюме готовы", t=t, excel_err=err)
         elif a.cmd == "run":
             f = fetch(cfg)
-            reasons.write(cfg)
             t = tailor_matched(cfg, a.limit)
+            refresh_docs(cfg)
             err = excel.sync(cfg)
             announce("Job Hunter — работа завершена", f=f, t=t, excel_err=err)
         elif a.cmd == "excel":
@@ -132,9 +148,11 @@ def main(argv=None) -> int:
             print(err or f"OK: {excel._path(cfg)}")
         elif a.cmd == "recheck":
             print(recheck(cfg))
-            reasons.write(cfg)
+            refresh_docs(cfg)
         elif a.cmd == "reasons":
             print(reasons.write(cfg))
+        elif a.cmd == "attention":
+            print(f"{attention.write(cfg)} пунктов → Требуют внимания.txt")
         elif a.cmd == "telegram":
             return telegram.setup()
         elif a.cmd == "test-notify":
