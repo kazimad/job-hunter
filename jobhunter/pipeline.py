@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import logging
+import re
+import subprocess
+from pathlib import Path
+
+from . import db
+from .filters import full_check, quick_check
+from .sources import SOURCES
+from .tailor import tailor
+
+log = logging.getLogger("jobhunter")
+
+
+def fetch(cfg: dict) -> dict:
+    """Pull listings, store unseen ones, filter, load details for the survivors."""
+    con = db.connect()
+    stats = {"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0, "error_details": []}
+    for name in cfg.get("sources", []):
+        list_jobs, fetch_details = SOURCES[name]
+        try:
+            jobs = list_jobs()
+        except Exception as e:
+            log.error("%s: listing failed: %s", name, e)
+            stats["errors"] += 1
+            stats["error_details"].append(f"{name}: не удалось получить список вакансий — {str(e)[:200]}")
+            continue
+        log.info("%s: %d listings", name, len(jobs))
+        if not jobs:
+            # a job board never has zero mobile vacancies: most likely its API changed
+            stats["errors"] += 1
+            stats["error_details"].append(f"{name}: 0 вакансий — похоже, сайт поменял API, парсер нужно обновить")
+        for job in jobs:
+            stats["seen"] += 1
+            if not db.insert_new(con, job):
+                continue
+            stats["new"] += 1
+            reason = quick_check(job, cfg)
+            if not reason:
+                try:
+                    fetch_details(job)
+                    db.save_job(con, job)
+                    reason = full_check(job, cfg)
+                except Exception as e:
+                    log.warning("%s: details failed: %s", job.key, e)
+                    # leave as 'new' so the next run retries it
+                    con.execute("DELETE FROM jobs WHERE key=?", (job.key,)); con.commit()
+                    stats["errors"] += 1
+                    if len(stats["error_details"]) < 5:
+                        stats["error_details"].append(f"{name}: детали «{job.title}» ({job.company}) — {str(e)[:150]}")
+                    continue
+            if not reason:
+                dup = _duplicate_of(con, job)
+                if dup:
+                    reason = f"duplicate of {dup}"
+            if not reason:
+                prev = _existing_cv_folder(cfg, job)
+                if prev:
+                    reason = f"CV already made earlier: {prev}"
+            if reason:
+                db.set_status(con, job.key, "rejected", reason)
+                stats["rejected"] += 1
+                log.info("  - %s | %s | %s", job.title, job.company, reason)
+            else:
+                db.set_status(con, job.key, "matched")
+                stats["matched"] += 1
+                log.info("  + %s | %s", job.title, job.company)
+    return stats
+
+
+_COMPANY_NOISE = re.compile(r"\b(sp\.?\s*z\s*o\.?\s*o\.?|spółka.*|s\.a\.|sa|polska|poland|ltd|gmbh|inc)\b|[^\w\s]", re.I)
+_TITLE_NOISE = re.compile(r"\((?:[kmfxnwd]/)+[kmfxnwd]\*?\)|\b(praca zdalna|remote|freelance)\b|[^\w\s]", re.I)
+
+
+def _norm(s: str, rx: re.Pattern) -> str:
+    return " ".join(rx.sub(" ", s.lower()).split())
+
+
+def _duplicate_of(con, job) -> str:
+    """Same company + same title already matched/handled (multi-city posts, cross-posted on both sites)."""
+    c, t = _norm(job.company, _COMPANY_NOISE), _norm(job.title, _TITLE_NOISE)
+    for row in con.execute("SELECT key, title, company FROM jobs WHERE status NOT IN ('new','rejected') AND key != ?", (job.key,)):
+        if _norm(row["company"], _COMPANY_NOISE) == c and _norm(row["title"], _TITLE_NOISE) == t:
+            return row["key"]
+    return ""
+
+
+def _existing_cv_folder(cfg: dict, job) -> str:
+    """You already applied to this company manually (folder '<Company> - Android' exists)."""
+    c = _norm(job.company, _COMPANY_NOISE)
+    for root in [cfg.get("cv_output_dir", "")] + list(cfg.get("legacy_cv_dirs", [])):
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        for d in root.iterdir():
+            name = re.sub(r"\s*\(\d+\)$", "", d.name).rsplit(" - ", 1)[0]
+            if d.is_dir() and _norm(name, _COMPANY_NOISE) == c:
+                return d.name
+    return ""
+
+
+def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
+    con = db.connect()
+    rows = [db.get(con, key)] if key else db.by_status(con, "matched")
+    rows = [r for r in rows if r is not None]
+    limit = limit or int(cfg.get("max_cv_per_run", 10))
+    stats = {"cv_ready": 0, "cv_skipped": 0, "cv_error": 0, "done": [], "failed": [], "left": max(0, len(rows) - limit)}
+    for row in rows[:limit]:
+        job = db.job_from_row(row)
+        log.info("Tailoring CV: %s | %s", job.title, job.company)
+        status, info = tailor(job, cfg)
+        db.set_status(con, job.key, status, info.get("reason", ""), cv_folder=info.get("folder", ""), cv_info=info)
+        stats[status] += 1
+        if status == "cv_ready":
+            stats["done"].append({"company": job.company, "title": job.title, "url": job.url, "coverage": info.get("coverage")})
+        elif status == "cv_error":
+            stats["failed"].append({"company": job.company, "title": job.title, "url": job.url,
+                                    "reason": " ".join(str(info.get("reason", "")).split())[-200:]})
+        log.info("  -> %s %s", status, info.get("folder") or info.get("reason", ""))
+    return stats
+
+
+def notify(title: str, text: str, subtitle: str = "") -> None:
+    script = f'display notification {json_str(text)} with title {json_str(title)}'
+    if subtitle:
+        script += f' subtitle {json_str(subtitle)}'
+    script += ' sound name "Glass"'
+    subprocess.run(["osascript", "-e", script], check=False)
+
+
+def json_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'

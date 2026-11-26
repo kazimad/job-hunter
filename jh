@@ -1,0 +1,36 @@
+#!/bin/zsh
+# Job Hunter CLI wrapper: ./jh fetch | tailor | run | review | excel | telegram | test-notify | list [status]
+#
+# Exit codes from Python: 0 ok, 3 = failure already reported to macOS + Telegram.
+# Anything else (venv missing, import error, killed process) is reported from here,
+# using only the system Python, so the alert still works when the venv is broken.
+cd "$(dirname "$0")" || exit 1
+ERR_LOG="data/logs/last_error.txt"
+mkdir -p data/logs
+
+if [[ "$1" == "review" || "$1" == "telegram" ]]; then
+  exec ./.venv/bin/python -m jobhunter "$@"
+fi
+
+./.venv/bin/python -m jobhunter "$@" 2> >(tee "$ERR_LOG" >&2)
+code=$?
+wait
+if [[ $code -ne 0 && $code -ne 3 && $code -ne 2 ]]; then
+  /usr/bin/python3 - "$1" "$code" "$ERR_LOG" <<'EOF'
+import html, subprocess, sys
+cmd, code, log = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    tail = open(log, encoding="utf-8", errors="replace").read().strip().splitlines()[-6:]
+except Exception:
+    tail = []
+detail = "\n".join(tail)[-700:] or "нет вывода"
+try:
+    from jobhunter import telegram
+    telegram.send(f"❌ <b>Job Hunter не запустился</b>\nКоманда <code>{html.escape(cmd)}</code>, код выхода {code}:\n<code>{html.escape(detail)}</code>")
+except Exception as e:
+    print("telegram alert failed:", e, file=sys.stderr)
+msg = (tail[-1] if tail else f"exit code {code}")[:180].replace("\\", "\\\\").replace('"', '\\"')
+subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Job Hunter не запустился" sound name "Basso"'], check=False)
+EOF
+fi
+exit $code

@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import traceback
+
+import html
+
+from . import db, excel, telegram
+from .pipeline import fetch, notify, tailor_matched
+from .review import serve
+
+CONFIG = db.ROOT / "config.json"
+log = logging.getLogger("jobhunter")
+
+
+def load_cfg() -> dict:
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
+
+
+def _names(items, n: int = 4) -> str:
+    items = list(dict.fromkeys(items))
+    s = ", ".join(items[:n])
+    return s + (f" +{len(items) - n}" if len(items) > n else "")
+
+
+def report(f: dict = None, t: dict = None, excel_err: str = None) -> tuple:
+    """-> (subtitle, text) for the notification; also logged."""
+    parts, lines = [], []
+    if f is not None:
+        parts.append(f"новых {f['new']}, подходят {f['matched']}")
+        if f["errors"]:
+            lines.append(f"Ошибок парсинга: {f['errors']}")
+    if t is not None:
+        parts.append(f"CV готово {t['cv_ready']}")
+        if t["done"]:
+            lines.append("CV: " + _names(d["company"] for d in t["done"]))
+        if t["cv_error"]:
+            lines.append(f"Ошибок генерации: {t['cv_error']}")
+        if t["left"]:
+            lines.append(f"Ещё ждут CV: {t['left']}")
+    pending = len(db.by_status(db.connect(), "cv_ready"))
+    if pending:
+        lines.append(f"В очереди на отклик: {pending} → ./jh review")
+    if excel_err:
+        lines.append(excel_err)
+    subtitle = ", ".join(parts).capitalize()
+    text = ". ".join(lines) or "Ничего нового."
+    log.info("REPORT: %s | %s", subtitle, text)
+    return subtitle, text
+
+
+def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str = None) -> str:
+    e = html.escape
+    out = [f"<b>{e(title)}</b>"]
+    if f is not None:
+        out.append(f"🔎 Просмотрено: {f['seen']}, новых: {f['new']}, подходят: <b>{f['matched']}</b>, отсеяно: {f['rejected']}")
+        if f["errors"]:
+            out.append(f"⚠️ Ошибок парсинга: {f['errors']}")
+            out += [f"   – {e(x)}" for x in f.get("error_details", [])]
+    if t is not None:
+        out.append(f"📄 CV готово: <b>{t['cv_ready']}</b>" + (f", ошибок: {t['cv_error']}" if t["cv_error"] else "")
+                   + (f", пропущено скиллом: {t['cv_skipped']}" if t["cv_skipped"] else ""))
+        for d in t["done"]:
+            cov = f" · ATS {d['coverage']}%" if d.get("coverage") else ""
+            out.append(f"• <a href=\"{e(d['url'])}\">{e(d['company'])} — {e(d['title'])}</a>{cov}")
+        if t.get("failed"):
+            out.append("⚠️ Не удалось сделать CV:")
+            for d in t["failed"]:
+                out.append(f"   – <a href=\"{e(d['url'])}\">{e(d['company'])} — {e(d['title'])}</a>: {e(d['reason'] or 'без деталей')}")
+            out.append("   Повторить: вкладка «Ошибки» в ./jh review")
+        if t["left"]:
+            out.append(f"⏳ Ещё ждут CV: {t['left']} (сделаются в следующий запуск или ./jh tailor)")
+    pending = len(db.by_status(db.connect(), "cv_ready"))
+    out.append(f"📬 В очереди на отклик: <b>{pending}</b> → <code>./jh review</code>" if pending else "📭 Очередь на отклик пуста")
+    if excel_err:
+        out.append("⚠️ " + e(excel_err))
+    if (f and f["errors"]) or (t and t["cv_error"]) or excel_err:
+        out[0] = "⚠️ " + out[0] + " (с ошибками)"
+    return "\n".join(out)
+
+
+def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None) -> None:
+    subtitle, text = report(f=f, t=t, excel_err=excel_err)
+    notify(title, text, subtitle)
+    err = telegram.send(telegram_report(title, f, t, excel_err))
+    if err:
+        log.warning(err)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="jh", description="Job Hunter: find vacancies, tailor CVs, review & apply")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("fetch", help="Parse sites and filter new vacancies")
+    t = sub.add_parser("tailor", help="Generate CVs for matched vacancies via cv-creator")
+    t.add_argument("--limit", type=int, default=0)
+    t.add_argument("--key", default="", help="Only this job key (source:slug)")
+    r = sub.add_parser("run", help="fetch + tailor + Excel + notification (what the weekly schedule runs)")
+    r.add_argument("--limit", type=int, default=0)
+    sub.add_parser("review", help="Open the local approval queue in the browser")
+    sub.add_parser("excel", help="Sync the Excel tracker on the Desktop now")
+    sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
+    sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
+    ls = sub.add_parser("list", help="Print vacancies by status")
+    ls.add_argument("status", nargs="?", default="cv_ready")
+    a = ap.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    cfg = load_cfg()
+
+    try:
+        if a.cmd == "fetch":
+            f = fetch(cfg)
+            announce("Job Hunter — поиск завершён", f=f)
+        elif a.cmd == "tailor":
+            t = tailor_matched(cfg, a.limit, a.key)
+            err = excel.sync(cfg)
+            announce("Job Hunter — резюме готовы", t=t, excel_err=err)
+        elif a.cmd == "run":
+            f = fetch(cfg)
+            t = tailor_matched(cfg, a.limit)
+            err = excel.sync(cfg)
+            announce("Job Hunter — работа завершена", f=f, t=t, excel_err=err)
+        elif a.cmd == "excel":
+            err = excel.sync(cfg)
+            print(err or f"OK: {excel._path(cfg)}")
+        elif a.cmd == "telegram":
+            return telegram.setup()
+        elif a.cmd == "test-notify":
+            announce("Job Hunter — тест уведомлений", f={"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0})
+            print("Telegram:", "подключён" if telegram.enabled() else "не настроен (./jh telegram)")
+        elif a.cmd == "review":
+            serve(cfg)
+        elif a.cmd == "list":
+            con = db.connect()
+            for row in db.by_status(con, a.status):
+                print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}")
+    except Exception as e:
+        log.error("FAILED: %s\n%s", e, traceback.format_exc())
+        notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")
+        err_text = html.escape(f"{type(e).__name__}: {e}")[:500]
+        telegram.send(f"❌ <b>Job Hunter — ошибка</b>\nКоманда <code>{a.cmd}</code> упала:\n<code>{err_text}</code>\nЛог: data/logs/weekly.log")
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

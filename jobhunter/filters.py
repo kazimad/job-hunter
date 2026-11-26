@@ -1,0 +1,57 @@
+"""Rule-based matching. Two passes:
+  quick_check(job)  — on listing data (title, seniority, work mode) before fetching details
+  full_check(job)   — after details are loaded (real work mode, description, languages)
+Each returns "" when the job passes, otherwise a short rejection reason.
+"""
+from __future__ import annotations
+
+import re
+
+from .models import Job
+
+
+def _has_any(text: str, words) -> str:
+    t = text.lower()
+    for w in words:
+        if re.search(r"(?<![a-z])" + re.escape(w.lower()) + r"(?![a-z])", t):
+            return w
+    return ""
+
+
+def quick_check(job: Job, cfg: dict) -> str:
+    title = job.title
+    if job.company.strip().lower() in {c.lower() for c in cfg.get("excluded_companies", [])}:
+        return "excluded company"
+    if not _has_any(title, cfg.get("title_must_match_any", [])):
+        return "title: not Android/mobile"
+    # "iOS / Android" style titles are fine: only exclude iOS when Android isn't in the title too
+    excl = [w for w in cfg.get("title_exclude_any", [])
+            if not (w.lower() == "ios" and "android" in title.lower())]
+    bad = _has_any(title, excl)
+    if bad:
+        return f"title contains '{bad}'"
+    allowed = [s.lower() for s in cfg.get("seniority_allowed", [])]
+    if job.seniority and allowed:
+        levels = [s.strip() for s in job.seniority.lower().split(",") if s.strip()]
+        if levels and not any(l in allowed for l in levels):
+            return f"seniority: {job.seniority}"
+    if cfg.get("remote_only") and job.workplace in ("hybrid", "office"):
+        return f"work mode: {job.workplace}"
+    return ""
+
+
+def full_check(job: Job, cfg: dict) -> str:
+    if cfg.get("remote_only") and job.workplace != "remote":
+        return f"work mode: {job.workplace or 'unknown'}"
+    body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
+    must = cfg.get("body_must_mention_any", [])
+    if must and not _has_any(body, must):
+        return "description doesn't mention Android"
+    block = {k.lower(): [v.lower() for v in vals] for k, vals in cfg.get("required_language_blocklist", {}).items()}
+    for lang in job.languages:
+        code, level = str(lang.get("code", "")).lower(), str(lang.get("level", "")).lower()
+        if lang.get("type") == "NICE":
+            continue
+        if code in block and level in block[code]:
+            return f"requires language {code.upper()} {lang.get('level')}"
+    return ""
