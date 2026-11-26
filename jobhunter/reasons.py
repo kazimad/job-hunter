@@ -32,7 +32,7 @@ RULES: List[Tuple[str, str]] = [
     (r"^duplicate of", "Дубликат (та же вакансия в другом городе / на другом сайте)"),
     (r"^already \d+ vacancies from this company", "Лимит вакансий на одну компанию"),
     (r"^cv already made", "CV под эту компанию уже делали раньше"),
-    (r"^excluded company", "Компания в чёрном списке"),
+    (r"^(excluded|avoided) company", "Компания во временном стоп-листе"),
     (r"^vacancy page not found", "Вакансия уже закрыта"),
 ]
 

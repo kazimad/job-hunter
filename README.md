@@ -99,6 +99,13 @@ GlobalLogic периодически отвечает защитой Imperva —
 Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):
 вакансии «USA only», «LATAM» и т.п. отсеиваются, «Worldwide / Europe / EMEA / Poland» проходят.
 
+## Стоп-лист компаний
+
+`avoid_companies` в `config.json` — временно избегаемые компании (сейчас EPAM, TripAdvisor, TheFork).
+Их вакансии отсеиваются, CV не делается. Совпадение по началу названия целыми словами:
+«EPAM» ловит «EPAM Systems», но не «Epamedia». Убрал компанию из списка → `./jh recheck` не вернёт старые,
+но новые вакансии снова будут проходить.
+
 ## Компании (config.json → `companies`)
 
 Карьерные борды компаний через публичные API их ATS (`jobhunter/sources/ats.py`):

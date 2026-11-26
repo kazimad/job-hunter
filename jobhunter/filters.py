@@ -19,10 +19,25 @@ def _has_any(text: str, words) -> str:
     return ""
 
 
+def _squash(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def avoided_company(company: str, cfg: dict) -> str:
+    """Name from config "avoid_companies" that this company matches ("EPAM" matches "EPAM Systems", "TheFork" matches "The Fork")."""
+    words = re.findall(r"[a-z0-9]+", (company or "").lower())
+    prefixes = {"".join(words[:i]) for i in range(1, len(words) + 1)}  # "the fork sa" -> the, thefork, theforksa
+    for name in cfg.get("avoid_companies", []) + cfg.get("excluded_companies", []):
+        if _squash(name) in prefixes:
+            return name
+    return ""
+
+
 def quick_check(job: Job, cfg: dict) -> str:
     title = job.title
-    if job.company.strip().lower() in {c.lower() for c in cfg.get("excluded_companies", [])}:
-        return "excluded company"
+    avoided = avoided_company(job.company, cfg)
+    if avoided:
+        return f"avoided company: {avoided}"
     if not _has_any(title, cfg.get("title_must_match_any", [])):
         return "title: not Android/mobile"
     # "iOS / Android" style titles are fine: only exclude iOS when Android isn't in the title too

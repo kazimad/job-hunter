@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import db
-from .filters import full_check, quick_check
+from .filters import avoided_company, full_check, quick_check
 from .sources import all_sources
 from .tailor import tailor
 
@@ -137,7 +137,13 @@ def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
     limit = limit or int(cfg.get("max_cv_per_run", 10))
     stats = {"cv_ready": 0, "cv_skipped": 0, "cv_error": 0, "done": [], "failed": [], "left": max(0, len(rows) - limit)}
     for row in rows[:limit]:
+        fresh = db.get(con, row["key"])
+        if not key and (fresh is None or fresh["status"] != "matched"):
+            continue  # changed meanwhile (e.g. rejected by ./jh recheck)
         job = db.job_from_row(row)
+        if avoided_company(job.company, cfg):
+            db.set_status(con, job.key, "rejected", f"avoided company: {avoided_company(job.company, cfg)}")
+            continue
         log.info("Tailoring CV: %s | %s", job.title, job.company)
         status, info = tailor(job, cfg)
         db.set_status(con, job.key, status, info.get("reason", ""), cv_folder=info.get("folder", ""), cv_info=info)
