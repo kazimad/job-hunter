@@ -73,8 +73,9 @@ def insert_new(con: sqlite3.Connection, job: Job) -> bool:
 
 
 def save_job(con: sqlite3.Connection, job: Job) -> None:
-    con.execute("UPDATE jobs SET data=?, updated_at=? WHERE key=?",
-                (json.dumps(asdict(job), ensure_ascii=False), now(), job.key))
+    # title/company can change once details are loaded (e.g. djinni lists have no company)
+    con.execute("UPDATE jobs SET data=?, title=?, company=?, updated_at=? WHERE key=?",
+                (json.dumps(asdict(job), ensure_ascii=False), job.title, job.company, now(), job.key))
     con.commit()
 
 

@@ -25,5 +25,46 @@ def get_json(url: str, method: str = "GET", body: Optional[dict] = None, retries
     raise RuntimeError(f"Request failed: {method} {url}: {last}")
 
 
+def get_text(url: str, headers: Optional[dict] = None, retries: int = 3) -> str:
+    h = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+    h.update(headers or {})
+    last: Optional[Exception] = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r:
+                return r.read().decode("utf-8", errors="replace")
+        except Exception as e:
+            last = e
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Request failed: GET {url}: {last}")
+
+
+def get_json_h(url: str, headers: dict) -> Any:
+    return json.loads(get_text(url, {"Accept": "application/json", **headers}))
+
+
+def jsonld_jobposting(html_text: str) -> dict:
+    """First schema.org JobPosting embedded in the page, or {}."""
+    import re
+    for m in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', html_text, re.S):
+        try:
+            d = json.loads(m.strip())
+        except Exception:
+            continue
+        for x in (d if isinstance(d, list) else d.get("@graph", [d]) if isinstance(d, dict) else []):
+            if isinstance(x, dict) and x.get("@type") == "JobPosting":
+                return x
+    return {}
+
+
+def next_data(html_text: str) -> dict:
+    """Next.js __NEXT_DATA__ pageProps, or {}."""
+    import re
+    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html_text, re.S)
+    if not m:
+        return {}
+    return (json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}
+
+
 def polite_pause() -> None:
     time.sleep(0.7)

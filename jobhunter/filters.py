@@ -43,6 +43,10 @@ def quick_check(job: Job, cfg: dict) -> str:
 def full_check(job: Job, cfg: dict) -> str:
     if cfg.get("remote_only") and job.workplace != "remote":
         return f"work mode: {job.workplace or 'unknown'}"
+    # International boards say where the remote candidate may live ("USA only", "Europe", "Worldwide")
+    ok_locations = cfg.get("location_ok_any", [])
+    if job.location and ok_locations and not _has_any(job.location, ok_locations):
+        return f"location: {job.location[:60]}"
     body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
     must = cfg.get("body_must_mention_any", [])
     if must and not _has_any(body, must):

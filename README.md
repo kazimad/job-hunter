@@ -1,6 +1,6 @@
 # Job Hunter
 
-Ищет remote Android-вакансии на **justjoin.it** и **nofluffjobs.com**, отсеивает неподходящие,
+Ищет remote Android-вакансии на 8 сайтах (список ниже), отсеивает неподходящие,
 для каждой подходящей делает CV + cover letter скиллом **cv-creator** (через `claude -p`)
 и складывает их в очередь на одобрение. Отклик отправляешь ты сам — система ничего не сабмитит.
 
@@ -64,8 +64,7 @@ scripts/install_schedule.sh --uninstall  # удалить
 | Файл | Что делает |
 |---|---|
 | `config.json` | ключевые слова, исключения, seniority, remote-only, блок по языкам (PL C1+, DE), лимит CV за запуск |
-| `jobhunter/sources/justjoin.py` | `GET justjoin.it/api/candidate-api/offers?categories=mobile` + детали вакансии |
-| `jobhunter/sources/nofluffjobs.py` | `POST nofluffjobs.com/api/search/posting` + `GET /api/posting/<id>` |
+| `jobhunter/sources/*.py` | по модулю на сайт, см. «Источники» |
 | `jobhunter/filters.py` | быстрый фильтр по листингу, затем полный — по описанию, режиму работы и языкам |
 | `jobhunter/pipeline.py` | дедуп (та же компания+должность, мультигородские посты, кросспостинг), пропуск компаний, под которые CV уже есть в `~/Desktop/CV_created` |
 | `jobhunter/tailor.py` | запускает `claude -p` со скиллом cv-creator в `data/runs/<job>/`, парсит `RESULT_JSON` |
@@ -73,6 +72,25 @@ scripts/install_schedule.sh --uninstall  # удалить
 | `data/jobs.sqlite` | все вакансии и их статусы (не коммитится) |
 
 Статусы: `new → rejected | matched → cv_ready | cv_error | cv_skipped → applied | skipped`.
+
+## Источники
+
+| Сайт | Как получаем данные |
+|---|---|
+| justjoin.it | JSON API сайта, категория mobile |
+| nofluffjobs.com | JSON API поиска (Android, mobile, remote) |
+| solid.jobs | JSON API Angular-приложения (все IT-вакансии одним ответом) |
+| bulldogjob.pl | `__NEXT_DATA__` страниц списка + JSON-LD вакансии |
+| djinni.co | HTML-список (Android, full remote) + JSON-LD вакансии; отклик требует аккаунт djinni |
+| remoteok.com | публичный JSON API (теги android, kotlin, mobile) |
+| remotive.com | публичный JSON API (поиск android, kotlin, mobile developer) |
+| weworkremotely.com | RSS программистских категорий (мобильной категории у них больше нет) |
+
+**pracuj.pl и theprotocol.it не подключены**: оба закрыты Cloudflare-проверкой на ботов, а обходить защиту
+проект не будет.
+
+Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):
+вакансии «USA only», «LATAM» и т.п. отсеиваются, «Worldwide / Europe / EMEA / Poland» проходят.
 
 ## Добавить сайт
 

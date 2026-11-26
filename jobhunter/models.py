@@ -14,6 +14,7 @@ class Job:
     company: str
     url: str                 # public vacancy page
     workplace: str = ""      # "remote" | "hybrid" | "office" | ""
+    location: str = ""       # allowed candidate location for remote jobs, e.g. "Worldwide", "Europe", "USA only"
     seniority: str = ""
     salary: str = ""
     skills: List[str] = field(default_factory=list)
@@ -35,6 +36,7 @@ class Job:
             f"Title: {self.title}",
             f"Company: {self.company}",
             f"Work mode: {self.workplace or 'not stated'}",
+            *([f"Candidate location: {self.location}"] if self.location else []),
             f"Seniority: {self.seniority or 'not stated'}",
         ]
         if self.salary:
