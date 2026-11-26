@@ -123,8 +123,8 @@ def _recruitee(c: dict):
         for o in get_json(f"https://{c['slug']}.recruitee.com/api/offers/").get("offers") or []:
             workplace = "remote" if o.get("remote") and not o.get("hybrid") else "hybrid" if o.get("hybrid") else "office" if o.get("on_site") else ""
             sal = o.get("salary") or {}
-            ranges = [r for r in [make_range(sal.get("min"), sal.get("max"), sal.get("currency"), sal.get("period") or "month",
-                                             o.get("employment_type_code", ""))] if r]
+            # employment_type_code says "permanent" even for hourly B2B rates, so the contract type is left unknown
+            ranges = [r for r in [make_range(sal.get("min"), sal.get("max"), sal.get("currency"), sal.get("period") or "month", "")] if r]
             out.append(_job(c, "recruitee", str(o["id"]), title=o.get("title", ""), url=o.get("careers_url", ""),
                             workplace=workplace, location=o.get("location") or o.get("country") or "",
                             salary_ranges=ranges,

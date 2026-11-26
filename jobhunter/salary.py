@@ -76,8 +76,16 @@ def make_range(lo, hi, currency: str, period: str, ctype: str = "") -> Optional[
         return None
     if lo is None and hi is None:
         return None
-    return {"min": lo or hi, "max": hi or lo, "currency": (currency or "PLN").upper(),
-            "period": _period(period), "type": _ctype(ctype)}
+    lo, hi = lo or hi, hi or lo
+    per = _period(period)
+    # sanity fixes for mislabelled periods (e.g. "90-120 PLN / month" that is clearly an hourly rate)
+    if per == "month" and hi < 1000:
+        per = "hour"
+    elif per == "hour" and hi > 2000:
+        per = "month"
+    elif per == "year" and hi < 20000:
+        per = "month"
+    return {"min": lo, "max": hi, "currency": (currency or "PLN").upper(), "period": per, "type": _ctype(ctype)}
 
 
 def to_pln_hour_b2b(r: dict, cfg: dict) -> Tuple[float, float]:
@@ -185,5 +193,5 @@ def check(job, cfg: dict) -> str:
         return ""  # salary not disclosed: keep, recruiters often pay more than they publish
     tolerance = float(want.get("tolerance_pct", 0) or 0) / 100
     if best[1] < min_rate * (1 - tolerance):
-        return f"salary: up to {best[1]:.0f} PLN/h B2B < {min_rate:.0f}"
+        return f"salary: up to {best[1]:.0f} PLN/h B2B < {min_rate * (1 - tolerance):.0f}"
     return ""

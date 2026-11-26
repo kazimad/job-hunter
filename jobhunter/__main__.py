@@ -8,7 +8,7 @@ import traceback
 
 import html
 
-from . import db, excel, telegram
+from . import db, excel, reasons, telegram
 from .pipeline import fetch, notify, recheck, tailor_matched
 from .review import serve
 
@@ -101,6 +101,7 @@ def main(argv=None) -> int:
     r.add_argument("--limit", type=int, default=0)
     sub.add_parser("review", help="Open the local approval queue in the browser")
     sub.add_parser("excel", help="Sync the Excel tracker on the Desktop now")
+    sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
@@ -114,6 +115,7 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "fetch":
             f = fetch(cfg)
+            reasons.write(cfg)
             announce("Job Hunter — поиск завершён", f=f)
         elif a.cmd == "tailor":
             t = tailor_matched(cfg, a.limit, a.key)
@@ -121,6 +123,7 @@ def main(argv=None) -> int:
             announce("Job Hunter — резюме готовы", t=t, excel_err=err)
         elif a.cmd == "run":
             f = fetch(cfg)
+            reasons.write(cfg)
             t = tailor_matched(cfg, a.limit)
             err = excel.sync(cfg)
             announce("Job Hunter — работа завершена", f=f, t=t, excel_err=err)
@@ -129,6 +132,9 @@ def main(argv=None) -> int:
             print(err or f"OK: {excel._path(cfg)}")
         elif a.cmd == "recheck":
             print(recheck(cfg))
+            reasons.write(cfg)
+        elif a.cmd == "reasons":
+            print(reasons.write(cfg))
         elif a.cmd == "telegram":
             return telegram.setup()
         elif a.cmd == "test-notify":

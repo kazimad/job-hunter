@@ -49,7 +49,9 @@ def full_check(job: Job, cfg: dict) -> str:
         return f"work mode: {job.workplace or 'unknown'}"
     # International boards say where the remote candidate may live ("USA only", "Europe", "Worldwide")
     ok_locations = cfg.get("location_ok_any", [])
-    if job.location and ok_locations and not _has_any(job.location, ok_locations):
+    # a bare "Remote" / "Remote job" without a country restricts nothing
+    loc_rest = re.sub(r"(?i)\b(remote|job|jobs|fully|full|work from home|wfh|100%|only)\b|[^\w]", "", job.location or "")
+    if job.location and loc_rest and ok_locations and not _has_any(job.location, ok_locations):
         return f"location: {job.location[:60]}"
     body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
     must = cfg.get("body_must_mention_any", [])
