@@ -6,6 +6,7 @@
 
 ```
 Пн 14:00 (launchd) ─► fetch ─► фильтры ─► tailor (claude -p + cv-creator) ─► уведомление
+Вт 14:00 (launchd) ─► discover (claude -p + job-discovery: поиск в интернете) ─► фильтры ─► в очередь на CV
                                                                          └► ./jh review ─► ты: открыть отклик / ✓ отправил / пропустить
 ```
 
@@ -48,8 +49,8 @@
 ./jh fetch            # спарсить сайты, отфильтровать новые вакансии
 ./jh tailor           # сделать CV для подходящих (до max_cv_per_run = 25 за раз)
 ./jh tailor --key justjoin:<slug>   # CV для одной вакансии
-./jh run              # fetch + discover + tailor + отчёт (это запускает расписание)
-./jh discover         # только поиск новых вакансий в интернете (до 15 мин)
+./jh run              # fetch + tailor + отчёт (расписание: понедельник 14:00)
+./jh discover         # поиск новых вакансий в интернете, до 15 мин (расписание: вторник 14:00)
 ./jh excel            # обновить Excel-таблицу
 ./jh reasons          # обновить «Причины отсеивания.txt»
 ./jh recheck          # заново применить фильтры к очереди после смены настроек
@@ -57,7 +58,7 @@
 ./jh list rejected    # вакансии по статусу: matched | cv_ready | cv_error | applied | skipped | rejected
 ```
 
-Расписание (каждый понедельник 14:00 по Варшаве):
+Расписание (по Варшаве): понедельник 14:00 — `jh run`, вторник 14:00 — `jh discover`:
 
 ```bash
 scripts/install_schedule.sh              # установить
@@ -103,8 +104,8 @@ GlobalLogic периодически отвечает защитой Imperva —
 
 ## Поиск новых вакансий в интернете (скилл job-discovery)
 
-При каждом `./jh run` после парсинга источников запускается скилл `.claude/skills/job-discovery` через `claude -p`
-(вручную: `./jh discover`). Он ищет в открытом интернете remote Android/Kotlin/KMP-вакансии, которых нет в наших
+По вторникам в 14:00 запускается скилл `.claude/skills/job-discovery` через `claude -p`
+(вручную: `./jh discover`). Подошедшие вакансии получают CV в понедельничном запуске. Он ищет в открытом интернете remote Android/Kotlin/KMP-вакансии, которых нет в наших
 источниках: веб-поиск, ATS-борды компаний (Ashby, Greenhouse, Lever, Workable, Recruitee…), новые доски.
 
 - Бюджет: `discovery.timeout_sec` (15 мин), `max_searches` (25), `max_vacancies` (30). Скилл переписывает
