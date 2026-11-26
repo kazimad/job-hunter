@@ -17,7 +17,9 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import db, excel
+from . import db, excel, salary
+
+cfg_ref: dict = {}
 
 CSS = """
 :root{--bg:#f6f7f9;--card:#fff;--fg:#1d2433;--muted:#667085;--line:#e4e7ec;--acc:#2f6fed;--ok:#12805c;--warn:#b54708}
@@ -48,6 +50,8 @@ def page(tab: str, cv_root: Path) -> str:
     counts = {t: len(db.by_status(con, *st)) for t, _, st in TABS}
     statuses = dict((t, st) for t, _, st in TABS).get(tab, ("cv_ready",))
     rows = db.by_status(con, *statuses)
+    if tab in ("queue", "matched"):
+        rows = sorted(rows, key=lambda r: salary.priority(db.job_from_row(r), cfg_ref.get("cfg", {})))
     nav = "".join(f'<a class="{"on" if t == tab else ""}" href="/?tab={t}">{label} ({counts[t]})</a>' for t, label, _ in TABS)
     body = []
     if tab == "rejected":
@@ -108,6 +112,7 @@ def card(r, cv_root: Path) -> str:
 
 
 def serve(cfg: dict) -> None:
+    cfg_ref["cfg"] = cfg
     port = int(cfg.get("review_port", 8765))
     cv_root = Path(cfg.get("cv_output_dir", "~/Desktop/CV_created")).expanduser().resolve()
 

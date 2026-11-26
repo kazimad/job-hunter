@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import db
 from .filters import avoided_company, full_check, quick_check
+from .salary import priority as salary_priority
 from .sources import all_sources
 from .tailor import tailor
 
@@ -146,6 +147,8 @@ def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
     con = db.connect()
     rows = [db.get(con, key)] if key else db.by_status(con, "matched")
     rows = [r for r in rows if r is not None]
+    # desired rate first, then unknown salary, then slightly below the desired rate
+    rows.sort(key=lambda r: salary_priority(db.job_from_row(r), cfg))
     limit = limit or int(cfg.get("max_cv_per_run", 10))
     stats = {"cv_ready": 0, "cv_skipped": 0, "cv_error": 0, "done": [], "failed": [], "left": max(0, len(rows) - limit)}
     for row in rows[:limit]:

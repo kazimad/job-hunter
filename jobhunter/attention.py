@@ -4,7 +4,7 @@ Rebuilt after every fetch / run / tailor / recheck (and by ./jh attention). Appl
 Sections:
   1. Ставка подтверждена — the top of the range reaches the desired minimum: apply first
   2. Не удалось сделать CV — cv-creator failed: retry or tailor by hand
-  3. Чуть ниже желаемой ставки — rejected by the rate filter by less than NEAR_PCT: worth negotiating
+  3. Чуть ниже желаемой ставки — passed thanks to the tolerance (top below the desired rate): negotiate
   4. Формат работы не указан — CV made / will be made with a remote proposal, but ask the recruiter
   5. Remote только из Украины — may require living in Ukraine
   6. Отклик требует аккаунта или письма — djinni account, or an e-mail application
@@ -20,7 +20,6 @@ from typing import Dict, List
 
 from . import db, excel
 
-NEAR_PCT = 10      # "almost passes" window below the minimum rate
 RECENT_DAYS = 14   # rejected vacancies older than this are not shown
 
 
@@ -38,7 +37,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
     sec: Dict[str, List[str]] = {k: [] for k in (
         "🔥 Ставка �от желаемой подтверждена — откликнуться в первую очередь",
         "⚠️ Не удалось сделать CV — повтори в ./jh review (вкладка «Ошибки») или сделай вручную",
-        "💬 Чуть ниже желаемой ставки — можно торговаться",
+        "💬 Чуть ниже желаемой ставки — CV делаем, на собеседовании торгуйся до желаемой",
         "❓ Формат работы не указан — уточни у рекрутера remote",
         "🇺🇦 Remote только из Украины — проверь, подходит ли",
         "🔑 Отклик через аккаунт djinni или по e-mail — нужно действие руками",
@@ -60,8 +59,12 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         if st in ("cv_error", "cv_skipped"):
             sec[keys[1]].append(line(row, job, (row["reason"] or "")[:120]))
             continue
-        if rmin and _rate_top(job) >= rmin:
-            sec[keys[0]].append(line(row, job, "CV готово" if st == "cv_ready" else "CV в очереди"))
+        state = "CV готово" if st == "cv_ready" else "CV в очереди"
+        top = _rate_top(job)
+        if rmin and top >= rmin:
+            sec[keys[0]].append(line(row, job, state))
+        elif rmin and top:
+            sec[keys[2]].append(line(row, job, state))
         if not job.workplace:
             sec[keys[3]].append(line(row, job))
         loc = (job.location or "").lower()
@@ -77,11 +80,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
 
     for row in con.execute("SELECT * FROM jobs WHERE status='rejected' AND updated_at >= ?", (recent,)):
         reason = row["reason"] or ""
-        m = re.match(r"salary: up to (\d+) PLN/h", reason)
-        if m and rmin and float(m.group(1)) >= rmin * (1 - NEAR_PCT / 100):
-            job = db.job_from_row(row)
-            sec[keys[2]].append(line(row, job, f"верх вилки {m.group(1)} PLN/h"))
-        elif reason.startswith("CV already made earlier"):
+        if reason.startswith("CV already made earlier"):
             job = db.job_from_row(row)
             sec[keys[6]].append(line(row, job, reason.replace("CV already made earlier: ", "CV уже есть: ")))
     return sec

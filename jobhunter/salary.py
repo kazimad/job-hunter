@@ -195,3 +195,17 @@ def check(job, cfg: dict) -> str:
     if best[1] < min_rate * (1 - tolerance):
         return f"salary: up to {best[1]:.0f} PLN/h B2B < {min_rate * (1 - tolerance):.0f}"
     return ""
+
+
+def top_rate(job) -> float:
+    """Top of the vacancy's range in PLN/h B2B (0 if unknown), parsed from job.rate_pln_h."""
+    m = re.findall(r"(\d+)\s*PLN/h", getattr(job, "rate_pln_h", "") or "")
+    return float(m[-1]) if m else 0.0
+
+
+def priority(job, cfg: dict) -> tuple:
+    """Sort key: confirmed >= desired rate first, then salary unknown, then slightly below; higher rate first."""
+    rmin = float((cfg.get("desired_rate") or {}).get("min_pln_hour_b2b", 0) or 0)
+    top = top_rate(job)
+    group = 0 if top and top >= rmin else 1 if not top else 2
+    return (group, -top)
