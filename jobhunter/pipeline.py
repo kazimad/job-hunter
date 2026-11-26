@@ -43,6 +43,11 @@ def fetch(cfg: dict) -> dict:
                     db.save_job(con, job)
                     reason = full_check(job, cfg)
                 except Exception as e:
+                    if "HTTP Error 404" in str(e) or "HTTP Error 410" in str(e):
+                        # listed but the page is gone: the vacancy was closed
+                        db.set_status(con, job.key, "rejected", "vacancy page not found (closed)")
+                        stats["rejected"] += 1
+                        continue
                     log.warning("%s: details failed: %s", job.key, e)
                     # leave as 'new' so the next run retries it
                     con.execute("DELETE FROM jobs WHERE key=?", (job.key,)); con.commit()

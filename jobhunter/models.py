@@ -56,6 +56,7 @@ class Job:
 def html_to_text(s: Optional[str]) -> str:
     if not s:
         return ""
+    s = re.sub(r"(?s)<!--.*?-->", "", s)
     s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h\d>", "\n", s)
     s = re.sub(r"(?i)<li[^>]*>", "- ", s)
     s = re.sub(r"<[^>]+>", "", s)

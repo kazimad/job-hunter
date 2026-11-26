@@ -1,6 +1,6 @@
 # Job Hunter
 
-Ищет remote Android-вакансии на 8 сайтах (список ниже), отсеивает неподходящие,
+Ищет remote Android-вакансии на 8 досках и 3 карьерных сайтах компаний (список ниже), отсеивает неподходящие,
 для каждой подходящей делает CV + cover letter скиллом **cv-creator** (через `claude -p`)
 и складывает их в очередь на одобрение. Отклик отправляешь ты сам — система ничего не сабмитит.
 
@@ -85,9 +85,14 @@ scripts/install_schedule.sh --uninstall  # удалить
 | remoteok.com | публичный JSON API (теги android, kotlin, mobile) |
 | remotive.com | публичный JSON API (поиск android, kotlin, mobile developer) |
 | weworkremotely.com | RSS программистских категорий (мобильной категории у них больше нет) |
+| **GlobalLogic** | серверная страница поиска (android, kotlin), формат работы из тегов карточки |
+| **Intellias** | WordPress REST API `career.intellias.com/wp-json/wp/v2/vacancy` |
+| **DataArt** | API сайта `websitesapi.dataart.com` (все вакансии), remote — по тегам `Remote.<страна>` |
 
 **pracuj.pl и theprotocol.it не подключены**: оба закрыты Cloudflare-проверкой на ботов, а обходить защиту
-проект не будет.
+проект не будет. То же с **SoftServe** (защита Imperva/Incapsula).
+**Ciklum** не подключён: на jobs.ciklum.com последние вакансии от декабря 2024, другой площадки у них не нашлось
+(их вакансии и так попадают с justjoin/djinni).
 
 Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):
 вакансии «USA only», «LATAM» и т.п. отсеиваются, «Worldwide / Europe / EMEA / Poland» проходят.

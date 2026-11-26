@@ -32,8 +32,9 @@ def quick_check(job: Job, cfg: dict) -> str:
         return f"title contains '{bad}'"
     allowed = [s.lower() for s in cfg.get("seniority_allowed", [])]
     if job.seniority and allowed:
+        # levels like "strong middle", "senior, lead": OK when any allowed word appears in any level
         levels = [s.strip() for s in job.seniority.lower().split(",") if s.strip()]
-        if levels and not any(l in allowed for l in levels):
+        if levels and not any(_has_any(l, allowed) for l in levels):
             return f"seniority: {job.seniority}"
     if cfg.get("remote_only") and job.workplace in ("hybrid", "office"):
         return f"work mode: {job.workplace}"

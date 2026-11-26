@@ -66,5 +66,15 @@ def next_data(html_text: str) -> dict:
     return (json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}
 
 
+def page_text(html_text: str, limit: int = 15000) -> str:
+    """Readable text of a job page: <main>/<article> without scripts, menus, header and footer."""
+    import re
+    from .models import html_to_text
+    h = re.sub(r"(?is)<(script|style|noscript|svg|nav|header|footer|form)\b.*?</\1>", " ", html_text)
+    m = re.search(r"(?is)<main\b.*?</main>", h) or re.search(r"(?is)<article\b.*?</article>", h) \
+        or re.search(r"(?is)<body\b.*?</body>", h)
+    return html_to_text(m.group(0) if m else h)[:limit]
+
+
 def polite_pause() -> None:
     time.sleep(0.7)
