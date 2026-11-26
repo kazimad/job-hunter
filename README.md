@@ -44,7 +44,7 @@
 
 ```bash
 ./jh fetch            # спарсить сайты, отфильтровать новые вакансии
-./jh tailor           # сделать CV для подходящих (до max_cv_per_run за раз)
+./jh tailor           # сделать CV для подходящих (до max_cv_per_run = 25 за раз)
 ./jh tailor --key justjoin:<slug>   # CV для одной вакансии
 ./jh run              # fetch + tailor + уведомление macOS (это запускает расписание)
 ./jh excel            # обновить Excel-таблицу
