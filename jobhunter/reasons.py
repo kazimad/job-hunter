@@ -67,7 +67,7 @@ def build(cfg: dict) -> str:
         f"Всего вакансий просмотрено: {seen}",
         f"Отсеяно фильтрами:          {rejected}",
         f"Прошли фильтры:             {passed}",
-        f"Желаемая ставка: {want.get('min_pln_hour_b2b', '?')}–{want.get('max_pln_hour_b2b', '?')} PLN/h B2B, "
+        f"Желаемая ставка: от {want.get('min_pln_hour_b2b', '?')} PLN/h B2B, "
         f"допуск {want.get('tolerance_pct', 0)}%",
         "",
         f"{'Причина':<62}{'Всего':>8}{'За 7 дней':>12}",

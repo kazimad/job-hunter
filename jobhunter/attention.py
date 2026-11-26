@@ -2,7 +2,7 @@
 
 Rebuilt after every fetch / run / tailor / recheck (and by ./jh attention). Applied / skipped vacancies are never listed.
 Sections:
-  1. Высокая ставка — the top of the range reaches the desired maximum: apply first
+  1. Ставка подтверждена — the top of the range reaches the desired minimum: apply first
   2. Не удалось сделать CV — cv-creator failed: retry or tailor by hand
   3. Чуть ниже желаемой ставки — rejected by the rate filter by less than NEAR_PCT: worth negotiating
   4. Формат работы не указан — CV made / will be made with a remote proposal, but ask the recruiter
@@ -33,11 +33,10 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
     con = db.connect()
     want = cfg.get("desired_rate") or {}
     rmin = float(want.get("min_pln_hour_b2b", 0) or 0)
-    rmax = float(want.get("max_pln_hour_b2b", 0) or 0)
     recent = (datetime.now() - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")
     legacy = excel.legacy_companies(cfg)
     sec: Dict[str, List[str]] = {k: [] for k in (
-        "🔥 Высокая ставка — откликнуться в первую очередь",
+        "🔥 Ставка �от желаемой подтверждена — откликнуться в первую очередь",
         "⚠️ Не удалось сделать CV — повтори в ./jh review (вкладка «Ошибки») или сделай вручную",
         "💬 Чуть ниже желаемой ставки — можно торговаться",
         "❓ Формат работы не указан — уточни у рекрутера remote",
@@ -61,7 +60,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         if st in ("cv_error", "cv_skipped"):
             sec[keys[1]].append(line(row, job, (row["reason"] or "")[:120]))
             continue
-        if rmax and _rate_top(job) >= rmax:
+        if rmin and _rate_top(job) >= rmin:
             sec[keys[0]].append(line(row, job, "CV готово" if st == "cv_ready" else "CV в очереди"))
         if not job.workplace:
             sec[keys[3]].append(line(row, job))
