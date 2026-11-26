@@ -17,6 +17,8 @@ class Job:
     location: str = ""       # allowed candidate location for remote jobs, e.g. "Worldwide", "Europe", "USA only"
     seniority: str = ""
     salary: str = ""
+    salary_ranges: List[dict] = field(default_factory=list)  # [{"min","max","currency","period","type"}], see salary.py
+    rate_pln_h: str = ""     # "≈ 150–180 PLN/h B2B", filled by the salary filter
     skills: List[str] = field(default_factory=list)
     nice_skills: List[str] = field(default_factory=list)
     languages: List[dict] = field(default_factory=list)  # [{"code": "pl", "level": "C2"}]
@@ -40,7 +42,7 @@ class Job:
             f"Seniority: {self.seniority or 'not stated'}",
         ]
         if self.salary:
-            parts.append(f"Salary / contract: {self.salary}")
+            parts.append(f"Salary / contract: {self.salary}" + (f" ({self.rate_pln_h})" if self.rate_pln_h else ""))
         if self.skills:
             parts.append("Must-have skills: " + ", ".join(self.skills))
         if self.nice_skills:

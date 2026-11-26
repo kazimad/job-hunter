@@ -1,6 +1,6 @@
 # Job Hunter
 
-Ищет remote Android-вакансии на 8 досках и 3 карьерных сайтах компаний (список ниже), отсеивает неподходящие,
+Ищет remote Android-вакансии на 8 досках, 3 карьерных сайтах и ~40 ATS-бордах компаний (список ниже), отсеивает неподходящие,
 для каждой подходящей делает CV + cover letter скиллом **cv-creator** (через `claude -p`)
 и складывает их в очередь на одобрение. Отклик отправляешь ты сам — система ничего не сабмитит.
 
@@ -91,11 +91,32 @@ scripts/install_schedule.sh --uninstall  # удалить
 
 **pracuj.pl и theprotocol.it не подключены**: оба закрыты Cloudflare-проверкой на ботов, а обходить защиту
 проект не будет. То же с **SoftServe** (защита Imperva/Incapsula).
-**Ciklum** не подключён: на jobs.ciklum.com последние вакансии от декабря 2024, другой площадки у них не нашлось
-(их вакансии и так попадают с justjoin/djinni).
+GlobalLogic периодически отвечает защитой Imperva — тогда в отчёте будет ошибка, обходить её проект не будет.
 
 Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):
 вакансии «USA only», «LATAM» и т.п. отсеиваются, «Worldwide / Europe / EMEA / Poland» проходят.
+
+## Компании (config.json → `companies`)
+
+Карьерные борды компаний через публичные API их ATS (`jobhunter/sources/ats.py`):
+Ashby, Greenhouse, Lever (+EU), Recruitee, SmartRecruiters, Workable, Traffit, Personio, Workday,
+Oracle HCM (Ciklum) и собственный API EPAM.
+
+- **Аутсорс:** EPAM, Ciklum, Endava, N-iX, Exadel, Netguru, Capco, Scalo, Integral Solutions, ITEO, ITCraft, The Codest.
+
+Добавить компанию — одна строка, например `{"name": "Acme", "ats": "greenhouse", "slug": "acme"}`.
+Чтобы не завалить очередь одной компанией, от каждой берётся не больше `max_per_company` (2) вакансий.
+
+## Фильтр по ставке
+
+`desired_rate`: желаемая ставка из config.json. Зарплата каждой вакансии переводится в PLN/h B2B-эквивалент:
+
+- период: день ÷ 8 ч, месяц ÷ 168 ч, год ÷ 2016 ч;
+- валюта: курс НБП (api.nbp.pl), кэш на сутки в `data/rates.json`;
+- UoP/brutto → B2B × 1.25 (на B2B сам платишь ZUS и налоги, нет оплачиваемого отпуска).
+
+Вакансия проходит, если верх её вилки ≥ желаемой ставки. Без указанной зарплаты — проходит (часто платят больше).
+Ставка видна в очереди и в Excel («≈ 150–180 PLN/h B2B»). После смены настроек: `./jh recheck`.
 
 ## Добавить сайт
 

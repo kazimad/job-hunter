@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import time
 import urllib.request
 from typing import Any, Optional
+
+# Normal browser-like cookie handling (some sites set a session cookie and redirect once).
+_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+_CHALLENGE = ("Just a moment...", "Request unsuccessful. Incapsula incident", "cf-chl-", "px-captcha", "captcha-delivery")
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 
@@ -17,12 +22,16 @@ def get_json(url: str, method: str = "GET", body: Optional[dict] = None, retries
     for attempt in range(retries):
         try:
             req = urllib.request.Request(url, data=data, headers=headers, method=method)
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with _opener.open(req, timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
         except Exception as e:  # network hiccups, 5xx, rate limits
             last = e
             time.sleep(2 * (attempt + 1))
     raise RuntimeError(f"Request failed: {method} {url}: {last}")
+
+
+class BlockedError(RuntimeError):
+    pass
 
 
 def get_text(url: str, headers: Optional[dict] = None, retries: int = 3) -> str:
@@ -31,8 +40,14 @@ def get_text(url: str, headers: Optional[dict] = None, retries: int = 3) -> str:
     last: Optional[Exception] = None
     for attempt in range(retries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r:
-                return r.read().decode("utf-8", errors="replace")
+            with _opener.open(urllib.request.Request(url, headers=h), timeout=30) as r:
+                body = r.read().decode("utf-8", errors="replace")
+            if len(body) < 20000 and any(c in body for c in _CHALLENGE):
+                # a bot-protection challenge page: we do not try to get around it
+                raise BlockedError(f"{url}: blocked by bot protection")
+            return body
+        except BlockedError:
+            raise
         except Exception as e:
             last = e
             time.sleep(2 * (attempt + 1))

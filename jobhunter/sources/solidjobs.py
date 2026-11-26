@@ -12,6 +12,7 @@ from typing import List
 
 from ..http import get_json_h
 from ..models import Job, html_to_text
+from ..salary import make_range
 
 API = "https://solid.jobs/api/offers"
 LIST_H = {"Accept": "application/vnd.solidjobs.jobofferlist+json, application/json",
@@ -60,6 +61,9 @@ def list_jobs() -> List[Job]:
             workplace=_workplace(o.get("remotePossible")),
             seniority=SENIORITY.get(o.get("experienceLevel", ""), str(o.get("experienceLevel", "")).lower()),
             salary=_salary(o),
+            salary_ranges=[r for r in [make_range((o.get("salaryRange") or {}).get("lowerBound"), (o.get("salaryRange") or {}).get("upperBound"),
+                                                  (o.get("salaryRange") or {}).get("currency"), (o.get("salaryRange") or {}).get("salaryPeriod") or "month",
+                                                  (o.get("salaryRange") or {}).get("employmentType"))] if r],
             skills=[s.get("name") for s in o.get("requiredSkills") or [] if s.get("name")],
             languages=_languages(o),
             published_at=o.get("validFrom", ""),

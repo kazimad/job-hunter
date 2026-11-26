@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from . import salary
 from .models import Job
 
 
@@ -38,6 +39,8 @@ def quick_check(job: Job, cfg: dict) -> str:
             return f"seniority: {job.seniority}"
     if cfg.get("remote_only") and job.workplace in ("hybrid", "office"):
         return f"work mode: {job.workplace}"
+    if job.salary_ranges:  # structured salary already in the listing: no need to load details
+        return salary.check(job, cfg)
     return ""
 
 
@@ -59,4 +62,4 @@ def full_check(job: Job, cfg: dict) -> str:
             continue
         if code in block and level in block[code]:
             return f"requires language {code.upper()} {lang.get('level')}"
-    return ""
+    return salary.check(job, cfg)

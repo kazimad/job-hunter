@@ -10,6 +10,7 @@ from typing import List
 
 from ..http import get_json, polite_pause
 from ..models import Job, html_to_text
+from ..salary import make_range
 
 BASE = "https://justjoin.it/api/candidate-api/offers"
 CATEGORIES = ["mobile"]
@@ -34,6 +35,20 @@ def _salary(employment_types: list) -> str:
     return "; ".join(out)
 
 
+def _ranges(employment_types: list) -> list:
+    out = []
+    for e in employment_types or []:
+        if e.get("currencySource") != "original":
+            continue
+        if e.get("fromPerUnit") or e.get("toPerUnit"):
+            r = make_range(e.get("fromPerUnit"), e.get("toPerUnit"), e.get("currency"), e.get("unit") or "month", e.get("type"))
+        else:  # from/to are monthly values
+            r = make_range(e.get("from"), e.get("to"), e.get("currency"), "month", e.get("type"))
+        if r:
+            out.append(r)
+    return out
+
+
 def _skills(items: list) -> List[str]:
     return [s.get("name") for s in items or [] if s.get("name")]
 
@@ -56,6 +71,7 @@ def list_jobs() -> List[Job]:
                     workplace=o.get("workplaceType", ""),
                     seniority=o.get("experienceLevel", ""),
                     salary=_salary(o.get("employmentTypes")),
+                    salary_ranges=_ranges(o.get("employmentTypes")),
                     skills=_skills(o.get("requiredSkills")),
                     nice_skills=_skills(o.get("niceToHaveSkills")),
                     published_at=o.get("publishedAt", ""),

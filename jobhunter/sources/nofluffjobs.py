@@ -10,6 +10,7 @@ from typing import List
 
 from ..http import get_json, polite_pause
 from ..models import Job, html_to_text
+from ..salary import make_range
 
 SEARCH = "https://nofluffjobs.com/api/search/posting?page={page}&pageSize=50&salaryCurrency=PLN&salaryPeriod=month&region=pl"
 DETAIL = "https://nofluffjobs.com/api/posting/{id}"
@@ -46,6 +47,9 @@ def list_jobs() -> List[Job]:
                     workplace="remote" if p.get("fullyRemote") else "",
                     seniority=",".join(p.get("seniority") or []).lower(),
                     salary=_salary(p.get("salary")),
+                    salary_ranges=[r for r in [make_range((p.get("salary") or {}).get("from"), (p.get("salary") or {}).get("to"),
+                                                          (p.get("salary") or {}).get("currency"), (p.get("salary") or {}).get("period"),
+                                                          (p.get("salary") or {}).get("type"))] if r],
                     skills=tiles,
                     published_at=str(p.get("posted", "")),
                 )

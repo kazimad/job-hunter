@@ -9,6 +9,7 @@ from typing import List
 
 from ..http import get_json, polite_pause
 from ..models import Job, html_to_text
+from ..salary import make_range
 
 TAGS = ["android", "kotlin", "mobile"]
 
@@ -31,6 +32,7 @@ def list_jobs() -> List[Job]:
                 workplace="remote",
                 location=(o.get("location") or "").strip(),
                 salary=sal,
+                salary_ranges=[r for r in [make_range(o.get("salary_min"), o.get("salary_max"), "USD", "year", "b2b")] if r],
                 skills=[t for t in o.get("tags") or [] if t],
                 description=html_to_text(o.get("description")),
                 apply_url=o.get("apply_url") or o.get("url") or "",

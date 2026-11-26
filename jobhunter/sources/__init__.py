@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Dict
 
+from . import ats
 from . import (bulldogjob, dataart, djinni, globallogic, intellias, justjoin, nofluffjobs, remoteok, remotive,
                solidjobs, weworkremotely)
 
@@ -23,3 +24,12 @@ SOURCES: Dict[str, tuple] = {
     "intellias": (intellias.list_jobs, intellias.fetch_details),
     "dataart": (dataart.list_jobs, dataart.fetch_details),
 }
+
+
+def all_sources(cfg: dict) -> Dict[str, tuple]:
+    """Job boards enabled in config "sources" + every company career board in config "companies"."""
+    out = {name: SOURCES[name] for name in cfg.get("sources", []) if name in SOURCES}
+    for c in cfg.get("companies", []):
+        if c.get("enabled", True):
+            out[f"{c['name']} ({c['ats']})"] = ats.make_source(c)
+    return out

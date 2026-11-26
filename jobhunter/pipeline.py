@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import db
 from .filters import full_check, quick_check
-from .sources import SOURCES
+from .sources import all_sources
 from .tailor import tailor
 
 log = logging.getLogger("jobhunter")
@@ -17,8 +17,7 @@ def fetch(cfg: dict) -> dict:
     """Pull listings, store unseen ones, filter, load details for the survivors."""
     con = db.connect()
     stats = {"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0, "error_details": []}
-    for name in cfg.get("sources", []):
-        list_jobs, fetch_details = SOURCES[name]
+    for name, (list_jobs, fetch_details) in all_sources(cfg).items():
         try:
             jobs = list_jobs()
         except Exception as e:
@@ -27,7 +26,7 @@ def fetch(cfg: dict) -> dict:
             stats["error_details"].append(f"{name}: не удалось получить список вакансий — {str(e)[:200]}")
             continue
         log.info("%s: %d listings", name, len(jobs))
-        if not jobs:
+        if not jobs and name in cfg.get("sources", []):
             # a job board never has zero mobile vacancies: most likely its API changed
             stats["errors"] += 1
             stats["error_details"].append(f"{name}: 0 вакансий — похоже, сайт поменял API, парсер нужно обновить")
@@ -60,6 +59,10 @@ def fetch(cfg: dict) -> dict:
                 if dup:
                     reason = f"duplicate of {dup}"
             if not reason:
+                cap = int(cfg.get("max_per_company", 0) or 0)
+                if cap and _company_count(con, job) >= cap:
+                    reason = f"already {cap} vacancies from this company in the queue"
+            if not reason:
                 prev = _existing_cv_folder(cfg, job)
                 if prev:
                     reason = f"CV already made earlier: {prev}"
@@ -91,6 +94,12 @@ def _duplicate_of(con, job) -> str:
     return ""
 
 
+def _company_count(con, job) -> int:
+    c = _norm(job.company, _COMPANY_NOISE)
+    rows = con.execute("SELECT company FROM jobs WHERE status IN ('matched','cv_ready','applied','cv_error') AND key != ?", (job.key,))
+    return sum(1 for r in rows if _norm(r["company"], _COMPANY_NOISE) == c)
+
+
 def _existing_cv_folder(cfg: dict, job) -> str:
     """You already applied to this company manually (folder '<Company> - Android' exists)."""
     c = _norm(job.company, _COMPANY_NOISE)
@@ -103,6 +112,22 @@ def _existing_cv_folder(cfg: dict, job) -> str:
             if d.is_dir() and _norm(name, _COMPANY_NOISE) == c:
                 return d.name
     return ""
+
+
+def recheck(cfg: dict) -> dict:
+    """Re-run all filters on vacancies still waiting for a CV (after config changes, e.g. the rate filter)."""
+    con = db.connect()
+    stats = {"checked": 0, "rejected": 0}
+    for row in db.by_status(con, "matched"):
+        job = db.job_from_row(row)
+        stats["checked"] += 1
+        reason = quick_check(job, cfg) or full_check(job, cfg)
+        db.save_job(con, job)  # keeps the computed PLN/h rate
+        if reason:
+            db.set_status(con, job.key, "rejected", reason)
+            stats["rejected"] += 1
+            log.info("  - %s | %s | %s", job.title, job.company, reason)
+    return stats
 
 
 def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
