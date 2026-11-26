@@ -31,53 +31,58 @@ def fetch(cfg: dict) -> dict:
             # a job board never has zero mobile vacancies: most likely its API changed
             stats["errors"] += 1
             stats["error_details"].append(f"{name}: 0 вакансий — похоже, сайт поменял API, парсер нужно обновить")
-        for job in jobs:
-            stats["seen"] += 1
-            if not db.insert_new(con, job):
-                continue
-            stats["new"] += 1
-            reason = quick_check(job, cfg)
-            if not reason:
-                try:
-                    fetch_details(job)
-                    db.save_job(con, job)
-                    reason = full_check(job, cfg)
-                except Exception as e:
-                    if "HTTP Error 404" in str(e) or "HTTP Error 410" in str(e):
-                        # listed but the page is gone: the vacancy was closed
-                        db.set_status(con, job.key, "rejected", "vacancy page not found (closed)")
-                        stats["rejected"] += 1
-                        continue
-                    log.warning("%s: details failed: %s", job.key, e)
-                    # leave as 'new' so the next run retries it
-                    con.execute("DELETE FROM jobs WHERE key=?", (job.key,)); con.commit()
-                    stats["errors"] += 1
-                    if len(stats["error_details"]) < 5:
-                        stats["error_details"].append(f"{name}: детали «{job.title}» ({job.company}) — {str(e)[:150]}")
-                    continue
-            if not reason:
-                dup = _duplicate_of(con, job)
-                if dup:
-                    reason = f"duplicate of {dup}"
-            if not reason:
-                reason = already_applied(cfg, job)
-            if not reason:
-                cap = int(cfg.get("max_per_company", 0) or 0)
-                if cap and _company_count(con, job) >= cap:
-                    reason = f"already {cap} vacancies from this company in the queue"
-            if not reason:
-                prev = _existing_cv_folder(cfg, job)
-                if prev:
-                    reason = f"CV already made earlier: {prev}"
-            if reason:
-                db.set_status(con, job.key, "rejected", reason)
-                stats["rejected"] += 1
-                log.info("  - %s | %s | %s", job.title, job.company, reason)
-            else:
-                db.set_status(con, job.key, "matched")
-                stats["matched"] += 1
-                log.info("  + %s | %s", job.title, job.company)
+        process_jobs(con, cfg, name, jobs, fetch_details, stats)
     return stats
+
+
+def process_jobs(con, cfg: dict, name: str, jobs, fetch_details, stats: dict) -> None:
+    """Store unseen vacancies, run all filters, load details for survivors; updates stats in place."""
+    for job in jobs:
+        stats["seen"] += 1
+        if not db.insert_new(con, job):
+            continue
+        stats["new"] += 1
+        reason = quick_check(job, cfg)
+        if not reason:
+            try:
+                fetch_details(job)
+                db.save_job(con, job)
+                reason = full_check(job, cfg)
+            except Exception as e:
+                if "HTTP Error 404" in str(e) or "HTTP Error 410" in str(e):
+                    # listed but the page is gone: the vacancy was closed
+                    db.set_status(con, job.key, "rejected", "vacancy page not found (closed)")
+                    stats["rejected"] += 1
+                    continue
+                log.warning("%s: details failed: %s", job.key, e)
+                # leave as 'new' so the next run retries it
+                con.execute("DELETE FROM jobs WHERE key=?", (job.key,)); con.commit()
+                stats["errors"] += 1
+                if len(stats["error_details"]) < 5:
+                    stats["error_details"].append(f"{name}: детали «{job.title}» ({job.company}) — {str(e)[:150]}")
+                continue
+        if not reason:
+            dup = _duplicate_of(con, job)
+            if dup:
+                reason = f"duplicate of {dup}"
+        if not reason:
+            reason = already_applied(cfg, job)
+        if not reason:
+            cap = int(cfg.get("max_per_company", 0) or 0)
+            if cap and _company_count(con, job) >= cap:
+                reason = f"already {cap} vacancies from this company in the queue"
+        if not reason:
+            prev = _existing_cv_folder(cfg, job)
+            if prev:
+                reason = f"CV already made earlier: {prev}"
+        if reason:
+            db.set_status(con, job.key, "rejected", reason)
+            stats["rejected"] += 1
+            log.info("  - %s | %s | %s", job.title, job.company, reason)
+        else:
+            db.set_status(con, job.key, "matched")
+            stats["matched"] += 1
+            log.info("  + %s | %s", job.title, job.company)
 
 
 _COMPANY_NOISE = re.compile(r"\b(sp\.?\s*z\s*o\.?\s*o\.?|spółka.*|s\.a\.|sa|polska|poland|ltd|gmbh|inc)\b|[^\w\s]", re.I)

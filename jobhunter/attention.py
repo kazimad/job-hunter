@@ -9,6 +9,7 @@ Sections:
   5. Remote только из Украины — may require living in Ukraine
   6. Отклик требует аккаунта или письма — djinni account, or an e-mail application
   7. Компания, куда ты уже откликался — a new role at a company with an earlier application
+  8. Новые компании — career boards found by the job-discovery skill, waiting for your yes/no
 """
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         "🇺🇦 Remote только из Украины — проверь, подходит ли",
         "🔑 Отклик через аккаунт djinni или по e-mail — нужно действие руками",
         "↩️ Компания, куда ты уже откликался — новая роль, реши сам",
+        "🆕 Новые компании, найденные поиском — добавить в список? (./jh companies add <№> / ignore <№>)",
     )}
     keys = list(sec)
 
@@ -83,6 +85,10 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         if reason.startswith("CV already made earlier"):
             job = db.job_from_row(row)
             sec[keys[6]].append(line(row, job, reason.replace("CV already made earlier: ", "CV уже есть: ")))
+    from .discovery import load_suggestions
+    for i, c in enumerate(load_suggestions(), 1):
+        if c.get("status") == "new":
+            sec[keys[7]].append(f"[{i}] {c['name']} ({c['ats']}: {c['slug']}) — {c.get('why', '')}\n      {c.get('url', '')}")
     return sec
 
 

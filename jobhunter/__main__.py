@@ -9,6 +9,7 @@ import traceback
 import html
 
 from . import attention, db, excel, reasons, telegram
+from .discovery import companies_cmd, discover
 from .pipeline import fetch, notify, recheck, tailor_matched
 from .review import serve
 
@@ -26,13 +27,17 @@ def _names(items, n: int = 4) -> str:
     return s + (f" +{len(items) - n}" if len(items) > n else "")
 
 
-def report(f: dict = None, t: dict = None, excel_err: str = None) -> tuple:
+def report(f: dict = None, t: dict = None, excel_err: str = None, d: dict = None) -> tuple:
     """-> (subtitle, text) for the notification; also logged."""
     parts, lines = [], []
     if f is not None:
         parts.append(f"новых {f['new']}, подходят {f['matched']}")
         if f["errors"]:
             lines.append(f"Ошибок парсинга: {f['errors']}")
+    if d is not None and (d.get("found") or d.get("errors")):
+        parts.append(f"поиском найдено {d['found']}, подходят {d['matched']}")
+        if d.get("new_companies"):
+            lines.append(f"Новых компаний: {d['new_companies']}")
     if t is not None:
         parts.append(f"CV готово {t['cv_ready']}")
         if t["done"]:
@@ -55,7 +60,7 @@ def report(f: dict = None, t: dict = None, excel_err: str = None) -> tuple:
     return subtitle, text
 
 
-def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str = None) -> str:
+def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str = None, d: dict = None) -> str:
     e = html.escape
     out = [f"<b>{e(title)}</b>"]
     if f is not None:
@@ -63,6 +68,10 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
         if f["errors"]:
             out.append(f"⚠️ Ошибок парсинга: {f['errors']}")
             out += [f"   – {e(x)}" for x in f.get("error_details", [])]
+    if d is not None:
+        out.append(f"🔭 Поиск в интернете: найдено {d.get('found', 0)}, подходят <b>{d.get('matched', 0)}</b>, "
+                   f"новых компаний {d.get('new_companies', 0)} (поисков: {d.get('searches', 0)})")
+        out += [f"   – {e(x)}" for x in d.get("error_details", [])]
     if t is not None:
         out.append(f"📄 CV готово: <b>{t['cv_ready']}</b>" + (f", ошибок: {t['cv_error']}" if t["cv_error"] else "")
                    + (f", пропущено скиллом: {t['cv_skipped']}" if t["cv_skipped"] else ""))
@@ -85,7 +94,7 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
         out += [f"   – {e(k.split(' — ')[0])}: {len(v)}" for k, v in sec.items() if v]
     if excel_err:
         out.append("⚠️ " + e(excel_err))
-    if (f and f["errors"]) or (t and t["cv_error"]) or excel_err:
+    if (f and f["errors"]) or (t and t["cv_error"]) or (d and d.get("errors")) or excel_err:
         out[0] = "⚠️ " + out[0] + " (с ошибками)"
     return "\n".join(out)
 
@@ -96,10 +105,10 @@ def refresh_docs(cfg: dict) -> int:
     return attention.write(cfg)
 
 
-def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None) -> None:
-    subtitle, text = report(f=f, t=t, excel_err=excel_err)
+def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None, d: dict = None) -> None:
+    subtitle, text = report(f=f, t=t, excel_err=excel_err, d=d)
     notify(title, text, subtitle)
-    err = telegram.send(telegram_report(title, f, t, excel_err))
+    err = telegram.send(telegram_report(title, f, t, excel_err, d))
     if err:
         log.warning(err)
 
@@ -115,6 +124,11 @@ def main(argv=None) -> int:
     r.add_argument("--limit", type=int, default=0)
     sub.add_parser("review", help="Open the local approval queue in the browser")
     sub.add_parser("excel", help="Sync the Excel tracker on the Desktop now")
+    ds = sub.add_parser("discover", help="Search the open web for new vacancies (job-discovery skill)")
+    ds.add_argument("--from", dest="from_file", default="", help="Ingest a saved data/discovery/<run>/result.json instead of searching")
+    cp = sub.add_parser("companies", help="Company boards suggested by discovery: list | add N | ignore N")
+    cp.add_argument("action", nargs="?", default="", choices=["", "add", "ignore"])
+    cp.add_argument("num", nargs="?", type=int, default=0)
     sub.add_parser("attention", help="Write the 'needs your attention' document to the Desktop folder")
     sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
@@ -139,13 +153,21 @@ def main(argv=None) -> int:
             announce("Job Hunter — резюме готовы", t=t, excel_err=err)
         elif a.cmd == "run":
             f = fetch(cfg)
+            dsc = discover(cfg)
             t = tailor_matched(cfg, a.limit)
             refresh_docs(cfg)
             err = excel.sync(cfg)
-            announce("Job Hunter — работа завершена", f=f, t=t, excel_err=err)
+            announce("Job Hunter — работа завершена", f=f, t=t, excel_err=err, d=dsc)
         elif a.cmd == "excel":
             err = excel.sync(cfg)
             print(err or f"OK: {excel._path(cfg)}")
+        elif a.cmd == "discover":
+            dsc = discover(cfg, a.from_file)
+            refresh_docs(cfg)
+            announce("Job Hunter — поиск новых вакансий завершён", d=dsc)
+        elif a.cmd == "companies":
+            print(companies_cmd(CONFIG, a.action, a.num))
+            refresh_docs(load_cfg())
         elif a.cmd == "recheck":
             print(recheck(cfg))
             refresh_docs(cfg)
