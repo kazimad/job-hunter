@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS replies (
     positive     INTEGER DEFAULT 0,
     summary      TEXT,
     next_step    TEXT,
-    processed_at TEXT NOT NULL
+    processed_at TEXT NOT NULL,
+    archived     INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS replies_job ON replies(job_key);
 """
@@ -61,6 +62,9 @@ def connect() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(replies)")}
+    if "archived" not in cols:  # databases created before the archive feature
+        con.execute("ALTER TABLE replies ADD COLUMN archived INTEGER DEFAULT 0")
     return con
 
 

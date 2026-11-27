@@ -130,8 +130,8 @@ def mail_cmd(cfg: dict, daily: bool) -> int:
         return 0
     excel_err = excel.sync(cfg)
     refresh_docs(cfg)
-    log.info("MAIL: %d new emails, %d about applications, %d positive, %d rejections",
-             st["emails"], st["relevant"], len(st["positive"]), st["negative"])
+    log.info("MAIL: %d new emails, %d about applications, %d positive, %d rejections, %d archived",
+             st["emails"], st["relevant"], len(st["positive"]), st["negative"], st.get("archived", 0))
     for p in st["positive"]:
         icon = "🎉🎉 <b>ОФФЕР</b>" if p["category"] == "offer" else "✅ <b>Есть продолжение</b>"
         msg = [f"{icon}: {e(p['company'])}" + (f" — {e(p['title'])}" if p["title"] else ""),
@@ -143,7 +143,7 @@ def mail_cmd(cfg: dict, daily: bool) -> int:
         notify("Job Hunter — ответ работодателя", f"{p['company']}: {p['summary']}"[:200],
                "ОФФЕР" if p["category"] == "offer" else "Есть продолжение")
     if st["positive"] or st["negative"]:
-        summary = f"📧 Почта: ответов по вакансиям {st['relevant']} — позитивных {len(st['positive'])}, отказов {st['negative']}. Результаты внесены в Excel."
+        summary = f"📧 Почта: ответов по вакансиям {st['relevant']} — позитивных {len(st['positive'])}, отказов {st['negative']}. Результаты внесены в Excel." + (f" В архив: {st.get('archived', 0)}." if st.get("archived") else "")
         if excel_err:
             summary += f"\n⚠️ {e(excel_err)}"
         telegram.send(summary)

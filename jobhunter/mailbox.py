@@ -51,6 +51,17 @@ def _body(msg) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _all_mail(m: imaplib.IMAP4_SSL) -> str:
+    """Gmail's "All Mail" folder, found by its \\All flag (its name depends on the interface language)."""
+    typ, folders = m.list()
+    for f in folders or []:
+        line = f.decode(errors="replace") if isinstance(f, bytes) else str(f)
+        if "\\All" in line:
+            name = line.rsplit(' "/" ', 1)[-1].strip()
+            return name if name.startswith('"') else f'"{name}"'
+    return "INBOX"
+
+
 def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
     """Emails since `since` that look like employer replies (keyword or known company in sender/subject/body)."""
     creds = load("mail.json")
@@ -60,7 +71,7 @@ def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
     m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
     m.login(creds["user"], creds["password"])
     try:
-        folder = '"[Gmail]/All Mail"' if "gmail" in creds.get("host", "") else "INBOX"
+        folder = _all_mail(m) if "gmail" in creds.get("host", "") else "INBOX"
         if m.select(folder, readonly=True)[0] != "OK":
             m.select("INBOX", readonly=True)
         typ, data = m.search(None, "SINCE", since.strftime("%d-%b-%Y"))
@@ -88,6 +99,42 @@ def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
             if len(out) >= limit:
                 break
         return out
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass
+
+
+def archive(message_ids: List[str]) -> List[str]:
+    """Archive emails by Message-ID: Gmail → remove the Inbox label (stays in All Mail, like the Archive button);
+    other servers → move from INBOX to an "Archive" folder. Nothing is deleted. Returns the archived Message-IDs."""
+    creds = load("mail.json")
+    if not creds or not message_ids:
+        return []
+    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
+    m.login(creds["user"], creds["password"])
+    done: List[str] = []
+    try:
+        gmail = "gmail" in creds.get("host", "")
+        folder = _all_mail(m) if gmail else "INBOX"
+        if m.select(folder)[0] != "OK":  # read-write
+            raise RuntimeError(f"не удалось открыть папку {folder}")
+        for mid in message_ids:
+            typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", mid.strip("<>"))
+            uids = (data[0] or b"").split() if typ == "OK" else []
+            if not uids:
+                continue
+            ok = True
+            for uid in uids:
+                if gmail:
+                    typ, _ = m.uid("STORE", uid, "-X-GM-LABELS", "(\\Inbox)")
+                else:
+                    typ, _ = m.uid("MOVE", uid, "Archive")
+                ok = ok and typ == "OK"
+            if ok:
+                done.append(mid)
+        return done
     finally:
         try:
             m.logout()

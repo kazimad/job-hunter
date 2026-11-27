@@ -89,7 +89,7 @@ def _ensure_job(con, r: dict) -> Optional[str]:
 def check(cfg: dict, daily: bool = False, emails: Optional[List[dict]] = None) -> dict:
     """Returns stats; with daily=True does nothing if a check already succeeded today."""
     st = state()
-    stats = {"skipped_today": False, "emails": 0, "relevant": 0, "positive": [], "negative": 0, "other": 0}
+    stats = {"skipped_today": False, "emails": 0, "relevant": 0, "positive": [], "negative": 0, "other": 0, "archived": 0}
     if daily and st.get("last_ok") == date.today().isoformat():
         stats["skipped_today"] = True
         return stats
@@ -111,7 +111,8 @@ def check(cfg: dict, daily: bool = False, emails: Optional[List[dict]] = None) -
                 continue
             cat = r.get("category") if r.get("relevant") else "irrelevant"
             key = _ensure_job(con, r) if r.get("relevant") else None
-            con.execute("INSERT OR REPLACE INTO replies VALUES (?,?,?,?,?,?,?,?,?,?)",
+            con.execute("INSERT OR REPLACE INTO replies (message_id, job_key, received, sender, subject, category, positive, "
+                        "summary, next_step, processed_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (e["message_id"], key, e["date"], e["from"], e["subject"], cat, int(bool(r.get("positive"))),
                          r.get("summary") or "", r.get("next_step") or "", datetime.now().isoformat(timespec="seconds")))
             if not r.get("relevant"):
@@ -131,10 +132,29 @@ def check(cfg: dict, daily: bool = False, emails: Optional[List[dict]] = None) -
             else:
                 stats["other"] += 1
         con.commit()
+    stats["archived"] = archive_pending(con, cfg)
     st["last_ok"] = date.today().isoformat()
     st["last_run"] = datetime.now().isoformat(timespec="seconds")
     save_state(st)
     return stats
+
+
+def archive_pending(con, cfg: dict) -> int:
+    """Archive confirmation / rejection emails (config mail.archive_categories) not archived yet."""
+    cats = (cfg.get("mail") or {}).get("archive_categories", ["ack", "rejection"])
+    if not cats:
+        return 0
+    q = ",".join("?" * len(cats))
+    ids = [r[0] for r in con.execute(f"SELECT message_id FROM replies WHERE archived=0 AND category IN ({q})", cats)]
+    if not ids:
+        return 0
+    from .mailbox import archive
+    done = archive(ids)
+    for mid in done:
+        con.execute("UPDATE replies SET archived=1 WHERE message_id=?", (mid,))
+    con.commit()
+    log.info("Archived %d of %d confirmation/rejection emails", len(done), len(ids))
+    return len(done)
 
 
 def latest_by_job(con) -> dict:
