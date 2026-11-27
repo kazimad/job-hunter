@@ -14,6 +14,7 @@ from .pipeline import fetch, notify, recheck, tailor_matched
 from .review import serve
 
 CONFIG = db.ROOT / "config.json"
+LOGS = {"run": "weekly", "discover": "discovery", "mail": "mail"}  # launchd log file per scheduled command
 log = logging.getLogger("jobhunter")
 
 
@@ -235,7 +236,7 @@ def main(argv=None) -> int:
         log.error("FAILED: %s\n%s", e, traceback.format_exc())
         notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")
         err_text = html.escape(f"{type(e).__name__}: {e}")[:500]
-        telegram.send(f"❌ <b>Job Hunter — ошибка</b>\nКоманда <code>{a.cmd}</code> упала:\n<code>{err_text}</code>\nЛог: data/logs/weekly.log")
+        telegram.send(f"❌ <b>Job Hunter — ошибка</b>\nКоманда <code>{a.cmd}</code> упала:\n<code>{err_text}</code>\nЛог: data/logs/{LOGS.get(a.cmd, 'weekly')}.log")
         return 3
     return 0
 

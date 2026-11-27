@@ -121,15 +121,29 @@ def _company_count(con, job) -> int:
 def _existing_cv_folder(cfg: dict, job) -> str:
     """You already applied to this company manually (folder '<Company> - Android' exists)."""
     c = _norm(job.company, _COMPANY_NOISE)
-    for root in [cfg.get("cv_output_dir", "")] + list(cfg.get("legacy_cv_dirs", [])):
-        root = Path(root).expanduser()
-        if not root.is_dir():
-            continue
-        for d in root.iterdir():
-            name = re.sub(r"\s*\(\d+\)$", "", d.name).rsplit(" - ", 1)[0]
-            if d.is_dir() and _norm(name, _COMPANY_NOISE) == c:
-                return d.name
+    for name in _cv_folder_names(cfg):
+        base = re.sub(r"\s*\(\d+\)$", "", name).rsplit(" - ", 1)[0]
+        if _norm(base, _COMPANY_NOISE) == c:
+            return name
     return ""
+
+
+def _cv_folder_names(cfg: dict) -> list:
+    """Folder names in the CV output dir and the old CV dirs. Background (launchd) jobs may not read ~/Desktop,
+    so the old dirs' names are cached in data/legacy_cv_folders.txt whenever they can be read."""
+    cache = db.ROOT / "data" / "legacy_cv_folders.txt"
+    names = []
+    out_dir = Path(cfg.get("cv_output_dir", "")).expanduser()
+    if out_dir.is_dir():
+        names += [d.name for d in out_dir.iterdir() if d.is_dir()]
+    legacy = []
+    try:
+        for root in cfg.get("legacy_cv_dirs", []):
+            legacy += [d.name for d in Path(root).expanduser().iterdir() if d.is_dir()]
+        cache.write_text("\n".join(legacy), encoding="utf-8")
+    except (PermissionError, FileNotFoundError, OSError):
+        legacy = cache.read_text(encoding="utf-8").splitlines() if cache.exists() else []
+    return names + legacy
 
 
 def recheck(cfg: dict) -> dict:
