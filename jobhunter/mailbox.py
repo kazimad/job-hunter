@@ -1,0 +1,95 @@
+"""Read-only IMAP access: fetch recent emails that may be replies from employers.
+
+Opens the mailbox read-only (EXAMINE), never marks, moves or deletes anything.
+"""
+from __future__ import annotations
+
+import email
+import imaplib
+import re
+from datetime import date, datetime, timedelta
+from email.header import decode_header, make_header
+from email.utils import parseaddr, parsedate_to_datetime
+from typing import Iterable, List
+
+from .models import html_to_text
+from .secrets import load
+
+KEYWORDS = re.compile(
+    r"application|applied|apply|candida|interview|recruit|hiring|position|role|offer|unfortunately|next step|"
+    r"assessment|test task|home assignment|aplikacj|rekrutac|kandyda|rozmow|stanowisk|oferta|niestety|zadanie|"
+    r"zgłoszeni|вакансі|ваканси|собеседов|співбесід|резюме|відгук|отклик|кандидат", re.I)
+SKIP_SENDERS = re.compile(r"no-?reply@(justjoin|nofluffjobs|linkedin|djinni|indeed|glassdoor)|jobalerts|newsletter|"
+                          r"notifications@github|calendar-notification", re.I)
+SKIP_SUBJECTS = re.compile(r"job alert|new jobs for you|oferty pracy dla ciebie|nowe oferty|вакансії для вас|"
+                           r"weekly digest|newsletter", re.I)
+
+
+def _h(v) -> str:
+    try:
+        return str(make_header(decode_header(v or "")))
+    except Exception:
+        return v or ""
+
+
+def _body(msg) -> str:
+    plain, html = "", ""
+    for part in msg.walk() if msg.is_multipart() else [msg]:
+        if part.get_content_maintype() == "multipart" or part.get("Content-Disposition", "").startswith("attachment"):
+            continue
+        try:
+            text = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", errors="replace")
+        except Exception:
+            continue
+        if part.get_content_type() == "text/plain" and not plain:
+            plain = text
+        elif part.get_content_type() == "text/html" and not html:
+            html = text
+    text = plain or html_to_text(html)
+    # drop quoted history of the thread
+    text = re.split(r"\n(?:On .{5,80} wrote:|W dniu .{5,80} napisał|-----Original Message-----|From: .*\nSent: )", text)[0]
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
+    """Emails since `since` that look like employer replies (keyword or known company in sender/subject/body)."""
+    creds = load("mail.json")
+    if not creds:
+        raise RuntimeError("почта не настроена: выполни ./jh mail-setup")
+    names = [c.lower() for c in companies if c and len(c) >= 3]
+    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
+    m.login(creds["user"], creds["password"])
+    try:
+        folder = '"[Gmail]/All Mail"' if "gmail" in creds.get("host", "") else "INBOX"
+        if m.select(folder, readonly=True)[0] != "OK":
+            m.select("INBOX", readonly=True)
+        typ, data = m.search(None, "SINCE", since.strftime("%d-%b-%Y"))
+        ids = (data[0] or b"").split()[-600:]
+        out: List[dict] = []
+        for i in reversed(ids):
+            typ, d = m.fetch(i, "(BODY.PEEK[])")
+            if typ != "OK" or not d or not isinstance(d[0], tuple):
+                continue
+            msg = email.message_from_bytes(d[0][1])
+            sender, subject = _h(msg.get("From")), _h(msg.get("Subject"))
+            addr = parseaddr(sender)[1].lower()
+            if addr == creds["user"].lower() or SKIP_SENDERS.search(sender) or SKIP_SUBJECTS.search(subject):
+                continue
+            body = _body(msg)
+            hay = f"{sender}\n{subject}\n{body[:4000]}".lower()
+            if not (KEYWORDS.search(hay) or any(n in hay for n in names)):
+                continue
+            try:
+                when = parsedate_to_datetime(msg.get("Date")).isoformat(timespec="minutes")
+            except Exception:
+                when = datetime.now().isoformat(timespec="minutes")
+            out.append({"message_id": (msg.get("Message-ID") or f"{addr}|{subject}|{when}").strip(),
+                        "from": sender, "subject": subject, "date": when, "body": body[:3500]})
+            if len(out) >= limit:
+                break
+        return out
+    finally:
+        try:
+            m.logout()
+        except Exception:
+            pass

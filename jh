@@ -8,7 +8,7 @@ cd "$(dirname "$0")" || exit 1
 ERR_LOG="data/logs/last_error.txt"
 mkdir -p data/logs
 
-if [[ "$1" == "review" || "$1" == "telegram" ]]; then
+if [[ "$1" == "review" || "$1" == "telegram" || "$1" == "mail-setup" || "$1" == "claude-token" ]]; then
   exec ./.venv/bin/python -m jobhunter "$@"
 fi
 

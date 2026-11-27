@@ -116,6 +116,24 @@ def _row_values(row, legacy: Dict[str, str]) -> dict:
     }
 
 
+def _apply_reply(ws, r: int, key: str, reply, mail_state: dict) -> None:
+    """Latest employer reply → «Результат» (unless you changed it yourself) and a dated line in «Заметки»."""
+    from .replies import CATEGORY_RU, RESULT_RU
+    set_by_system = mail_state.setdefault("excel_results", {})
+    res_cell = ws.cell(row=r, column=COL["Результат"])
+    new_res = RESULT_RU.get(reply["category"])
+    if new_res and (not res_cell.value or res_cell.value == set_by_system.get(key)):
+        res_cell.value = new_res
+        set_by_system[key] = new_res
+    note = f"📧 {str(reply['received'])[:10]} {CATEGORY_RU.get(reply['category'], reply['category'])}: {reply['summary']}"
+    if reply["next_step"]:
+        note += f" → {reply['next_step']}"
+    notes = ws.cell(row=r, column=COL["Заметки"])
+    if note not in str(notes.value or ""):
+        notes.value = (str(notes.value) + "\n" if notes.value else "") + note
+        notes.alignment = Alignment(wrap_text=True, vertical="top")
+
+
 def _set_link(cell, url: str, label: str) -> None:
     if not url:
         cell.value = None
@@ -196,6 +214,9 @@ def sync(cfg: dict) -> Optional[str]:
     con = db.connect()
     rows = list(reversed(db.by_status(con, "cv_ready", "applied", "skipped")))  # oldest first
     legacy = legacy_companies(cfg)
+    from .replies import latest_by_job, state as mail_state_load
+    replies_by_job = latest_by_job(con)
+    mail_state = mail_state_load()
     next_row = max([ws.max_row] + list(existing.values())) + 1
     if ws.max_row == 1:
         next_row = 2
@@ -219,6 +240,11 @@ def sync(cfg: dict) -> Optional[str]:
                 ws.cell(row=r, column=COL[h]).fill = MANUAL_FILL
             if v["_prev"]:
                 ws.cell(row=r, column=COL["Заметки"], value=v["_prev"])
+        reply = replies_by_job.get(row["key"])
+        if reply:
+            _apply_reply(ws, r, row["key"], reply, mail_state)
+    from .replies import save_state
+    save_state(mail_state)
     try:
         wb.save(p)
     except PermissionError:

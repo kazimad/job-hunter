@@ -8,7 +8,7 @@ import traceback
 
 import html
 
-from . import attention, db, excel, reasons, telegram
+from . import attention, db, excel, reasons, replies, secrets, telegram
 from .discovery import companies_cmd, discover
 from .pipeline import fetch, notify, recheck, tailor_matched
 from .review import serve
@@ -113,6 +113,42 @@ def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None, 
         log.warning(err)
 
 
+def mail_cmd(cfg: dict, daily: bool) -> int:
+    e = html.escape
+    try:
+        st = replies.check(cfg, daily=daily)
+    except Exception as ex:
+        s = replies.state()
+        if daily and s.get("last_error_day") == str(__import__("datetime").date.today()):
+            log.warning("mail check failed again today: %s", ex)  # alert only once a day
+            return 3
+        s["last_error_day"] = str(__import__("datetime").date.today())
+        replies.save_state(s)
+        raise
+    if st["skipped_today"]:
+        return 0
+    excel_err = excel.sync(cfg)
+    refresh_docs(cfg)
+    log.info("MAIL: %d new emails, %d about applications, %d positive, %d rejections",
+             st["emails"], st["relevant"], len(st["positive"]), st["negative"])
+    for p in st["positive"]:
+        icon = "🎉🎉 <b>ОФФЕР</b>" if p["category"] == "offer" else "✅ <b>Есть продолжение</b>"
+        msg = [f"{icon}: {e(p['company'])}" + (f" — {e(p['title'])}" if p["title"] else ""),
+               f"{e(replies.CATEGORY_RU.get(p['category'], p['category']))}: {e(p['summary'])}"]
+        if p["next_step"]:
+            msg.append(f"👉 {e(p['next_step'])}")
+        msg.append(f"<i>{e(p['from'])} · {e(p['subject'])} · {e(p['date'][:16])}</i>")
+        telegram.send("\n".join(msg))
+        notify("Job Hunter — ответ работодателя", f"{p['company']}: {p['summary']}"[:200],
+               "ОФФЕР" if p["category"] == "offer" else "Есть продолжение")
+    if st["positive"] or st["negative"]:
+        summary = f"📧 Почта: ответов по вакансиям {st['relevant']} — позитивных {len(st['positive'])}, отказов {st['negative']}. Результаты внесены в Excel."
+        if excel_err:
+            summary += f"\n⚠️ {e(excel_err)}"
+        telegram.send(summary)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="jh", description="Job Hunter: find vacancies, tailor CVs, review & apply")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -129,6 +165,10 @@ def main(argv=None) -> int:
     cp = sub.add_parser("companies", help="Company boards suggested by discovery: list | add N | ignore N")
     cp.add_argument("action", nargs="?", default="", choices=["", "add", "ignore"])
     cp.add_argument("num", nargs="?", type=int, default=0)
+    ml = sub.add_parser("mail", help="Check the mailbox for employer replies (daily schedule)")
+    ml.add_argument("--daily", action="store_true", help="Do nothing if a check already succeeded today")
+    sub.add_parser("mail-setup", help="Save IMAP login for the mailbox check (hidden input)")
+    sub.add_parser("claude-token", help="Save a long-lived Claude token for unattended runs (hidden input)")
     sub.add_parser("attention", help="Write the 'needs your attention' document to the Desktop folder")
     sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
@@ -160,6 +200,12 @@ def main(argv=None) -> int:
         elif a.cmd == "excel":
             err = excel.sync(cfg)
             print(err or f"OK: {excel._path(cfg)}")
+        elif a.cmd == "mail":
+            return mail_cmd(cfg, a.daily)
+        elif a.cmd == "mail-setup":
+            return secrets.setup_mail()
+        elif a.cmd == "claude-token":
+            return secrets.setup_claude_token()
         elif a.cmd == "discover":
             dsc = discover(cfg, a.from_file)
             refresh_docs(cfg)

@@ -36,6 +36,19 @@ CREATE TABLE IF NOT EXISTS jobs (
     updated_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status);
+CREATE TABLE IF NOT EXISTS replies (
+    message_id   TEXT PRIMARY KEY,
+    job_key      TEXT,                   -- matched vacancy (jobs.key) or NULL
+    received     TEXT,                   -- email date, ISO
+    sender       TEXT,
+    subject      TEXT,
+    category     TEXT,                   -- irrelevant | ack | rejection | hr_interview | tech_interview | test_task | final | offer | info_request | other_positive | other
+    positive     INTEGER DEFAULT 0,
+    summary      TEXT,
+    next_step    TEXT,
+    processed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS replies_job ON replies(job_key);
 """
 
 

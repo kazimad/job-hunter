@@ -20,6 +20,7 @@ from typing import List, Tuple
 
 from . import db
 from .models import Job
+from .secrets import claude_env
 from .sources import SOURCES
 
 log = logging.getLogger("jobhunter")
@@ -70,7 +71,7 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
     log.info("Discovery: searching the web for up to %d min", int(d.get("timeout_sec", 900)) // 60)
     try:
         p = subprocess.run(cmd, cwd=db.ROOT, capture_output=True, text=True,
-                           timeout=int(d.get("timeout_sec", 900)), env=os.environ.copy())
+                           timeout=int(d.get("timeout_sec", 900)), env=claude_env())
         (run_dir / "claude_stdout.json").write_text(p.stdout or "", encoding="utf-8")
         (run_dir / "claude_stderr.txt").write_text(p.stderr or "", encoding="utf-8")
     except subprocess.TimeoutExpired:

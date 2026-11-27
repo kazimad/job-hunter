@@ -11,6 +11,7 @@ from typing import Tuple
 
 from .db import ROOT
 from .models import Job
+from .secrets import claude_env
 
 SKILL_DIR = Path("~/.claude/skills/cv-creator").expanduser()
 BASE_CV_DIR = Path("~/Desktop/ВАЖЛИВО/CVs/UpdatedCV").expanduser()
@@ -62,7 +63,7 @@ def tailor(job: Job, cfg: dict) -> Tuple[str, dict]:
     started = time.time()
     try:
         p = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True,
-                           timeout=int(cfg.get("claude_timeout_sec", 900)), env=os.environ.copy())
+                           timeout=int(cfg.get("claude_timeout_sec", 900)), env=claude_env())
     except subprocess.TimeoutExpired:
         return "cv_error", {"reason": "claude timed out"}
     (run_dir / "claude_stdout.json").write_text(p.stdout or "", encoding="utf-8")
