@@ -25,6 +25,21 @@ SKIP_SUBJECTS = re.compile(r"job alert|new jobs for you|oferty pracy dla ciebie|
                            r"weekly digest|newsletter", re.I)
 
 
+NETWORK_ERRORS = (OSError, imaplib.IMAP4.abort, EOFError)  # resets, timeouts, offline, dropped TLS
+
+
+def with_retry(fn, attempts: int = 3, pause: float = 20.0):
+    """Run fn(); on a network error retry with growing pauses (Gmail sometimes drops IMAP connections)."""
+    import time
+    for i in range(attempts):
+        try:
+            return fn()
+        except NETWORK_ERRORS:
+            if i == attempts - 1:
+                raise
+            time.sleep(pause * (i + 1))
+
+
 def _h(v) -> str:
     try:
         return str(make_header(decode_header(v or "")))
@@ -63,6 +78,10 @@ def _all_mail(m: imaplib.IMAP4_SSL) -> str:
 
 
 def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
+    return with_retry(lambda: _fetch(since, companies, limit))
+
+
+def _fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
     """Emails since `since` that look like employer replies (keyword or known company in sender/subject/body)."""
     creds = load("mail.json")
     if not creds:
@@ -107,6 +126,10 @@ def fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]:
 
 
 def archive(message_ids: List[str]) -> List[str]:
+    return with_retry(lambda: _archive(message_ids))
+
+
+def _archive(message_ids: List[str]) -> List[str]:
     """Archive emails by Message-ID: Gmail → remove the Inbox label (stays in All Mail, like the Archive button);
     other servers → move from INBOX to an "Archive" folder. Nothing is deleted. Returns the archived Message-IDs."""
     creds = load("mail.json")

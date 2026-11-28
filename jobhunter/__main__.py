@@ -120,16 +120,24 @@ def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None, 
 
 def mail_cmd(cfg: dict, daily: bool) -> int:
     e = html.escape
+    today = str(__import__("datetime").date.today())
     try:
         st = replies.check(cfg, daily=daily)
     except Exception as ex:
         s = replies.state()
-        if daily and s.get("last_error_day") == str(__import__("datetime").date.today()):
-            log.warning("mail check failed again today: %s", ex)  # alert only once a day
+        s["fail_count"] = int(s.get("fail_count", 0)) + 1
+        replies.save_state(s)
+        # hourly attempts: stay quiet on a one-off network hiccup, alert after 3 failed hours, at most once a day
+        if daily and (s["fail_count"] < 3 or s.get("last_error_day") == today):
+            log.warning("mail check failed (attempt %d), will retry next hour: %s", s["fail_count"], ex)
             return 3
-        s["last_error_day"] = str(__import__("datetime").date.today())
+        s["last_error_day"] = today
         replies.save_state(s)
         raise
+    s = replies.state()
+    if s.get("fail_count"):
+        s["fail_count"] = 0
+        replies.save_state(s)
     if st["skipped_today"]:
         return 0
     excel_err = excel.sync(cfg)
