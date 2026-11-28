@@ -42,6 +42,27 @@ def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s)[:120]
 
 
+def _retry_pdf(folder: Path, attempts: int = 3) -> bool:
+    """Convert the folder's .docx files to .pdf with the cv-creator build script's converter."""
+    import importlib.util
+    import time
+    spec = importlib.util.spec_from_file_location("build_cv", SKILL_DIR / "scripts" / "build_cv.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for i in range(attempts):
+        try:
+            for docx in sorted(folder.glob("*.docx")):
+                pdf = docx.with_suffix(".pdf")
+                if not pdf.exists():
+                    mod.to_pdf(str(docx), str(pdf), max_pages=2 if docx.name.startswith("CV-") else 1)
+            if all(d.with_suffix(".pdf").exists() for d in folder.glob("*.docx")):
+                return True
+        except Exception:
+            pass
+        time.sleep(20 * (i + 1))
+    return False
+
+
 def tailor(job: Job, cfg: dict) -> Tuple[str, dict]:
     """Returns (status, info). status: cv_ready | cv_skipped | cv_error."""
     out_dir = Path(cfg.get("cv_output_dir", "~/Desktop/CV_created")).expanduser()
@@ -98,7 +119,13 @@ def tailor(job: Job, cfg: dict) -> Tuple[str, dict]:
     if st == "skipped":
         return "cv_skipped", info
     folder = info.get("folder")
+    if folder and Path(folder).is_dir() and not any(Path(folder).glob("CV-*.pdf")) and any(Path(folder).glob("CV-*.docx")):
+        # DOCX built but PDF export failed (Pages sometimes times out): retry the conversion here
+        if _retry_pdf(Path(folder)):
+            info["reason"] = ""
+            info["pdf_retry"] = True
     if folder and Path(folder).is_dir() and any(Path(folder).glob("CV-*.pdf")):
+        info.pop("reason", None) if info.get("pdf_retry") else None
         return "cv_ready", info
     info.setdefault("reason", (p.stderr or text or "no output")[-500:])
     return "cv_error", info
