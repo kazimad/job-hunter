@@ -12,6 +12,7 @@ from .sources import all_sources
 from .tailor import tailor
 
 log = logging.getLogger("jobhunter")
+LIMIT_RX = re.compile(r"hit your .*limit|usage limit|out of usage credits|rate limit", re.I)
 
 
 def fetch(cfg: dict) -> dict:
@@ -183,6 +184,12 @@ def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
             continue
         log.info("Tailoring CV: %s | %s", job.title, job.company)
         status, info = tailor(job, cfg)
+        if status == "cv_error" and LIMIT_RX.search(str(info.get("reason", ""))):
+            # Claude usage limit: keep the vacancy in the queue and stop; the rest waits for the next run
+            stats["limit"] = " ".join(str(info.get("reason", "")).split())[:160]
+            stats["left"] += sum(1 for r in rows[rows.index(row):limit])
+            log.warning("Claude usage limit reached, stopping: %s", stats["limit"])
+            break
         db.set_status(con, job.key, status, info.get("reason", ""), cv_folder=info.get("folder", ""), cv_info=info)
         stats[status] += 1
         if status == "cv_ready":

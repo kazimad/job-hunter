@@ -45,6 +45,8 @@ def report(f: dict = None, t: dict = None, excel_err: str = None, d: dict = None
             lines.append("CV: " + _names(d["company"] for d in t["done"]))
         if t["cv_error"]:
             lines.append(f"Ошибок генерации: {t['cv_error']}")
+        if t.get("limit"):
+            lines.append("Упёрлись в лимит Claude — остальные CV в следующий запуск")
         if t["left"]:
             lines.append(f"Ещё ждут CV: {t['left']}")
     pending = len(db.by_status(db.connect(), "cv_ready"))
@@ -84,6 +86,8 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
             for d in t["failed"]:
                 out.append(f"   – <a href=\"{e(d['url'])}\">{e(d['company'])} — {e(d['title'])}</a>: {e(d['reason'] or 'без деталей')}")
             out.append("   Повторить: вкладка «Ошибки» в ./jh review")
+        if t.get("limit"):
+            out.append(f"⛽ Упёрлись в лимит подписки Claude: {e(t['limit'])}. Остальные вакансии ждут следующего запуска.")
         if t["left"]:
             out.append(f"⏳ Ещё ждут CV: {t['left']} (сделаются в следующий запуск или ./jh tailor)")
     pending = len(db.by_status(db.connect(), "cv_ready"))
