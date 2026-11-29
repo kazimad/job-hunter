@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 import subprocess
@@ -160,6 +161,45 @@ def recheck(cfg: dict) -> dict:
             db.set_status(con, job.key, "rejected", reason)
             stats["rejected"] += 1
             log.info("  - %s | %s | %s", job.title, job.company, reason)
+    return stats
+
+
+def rebuild_low_coverage(cfg: dict, limit: int = 0) -> dict:
+    """Rebuild CVs in the queue (cv_ready) whose ATS coverage is below cfg ats_min_coverage, in their own folders."""
+    con = db.connect()
+    ats_min = float(cfg.get("ats_min_coverage", 95))
+    rows = []
+    for r in db.by_status(con, "cv_ready"):
+        info = json.loads(r["cv_info"] or "{}")
+        try:
+            cov = float(info.get("coverage"))
+        except (TypeError, ValueError):
+            cov = 0.0
+        if cov < ats_min:
+            rows.append((cov, r))
+    rows.sort(key=lambda x: salary_priority(db.job_from_row(x[1]), cfg))
+    stats = {"rebuilt": 0, "reached": 0, "below": [], "errors": 0, "left": 0}
+    for i, (cov, r) in enumerate(rows[: limit or len(rows)]):
+        job = db.job_from_row(r)
+        log.info("Rebuilding CV (%s%% < %s%%): %s | %s", cov, ats_min, job.title, job.company)
+        status, info = tailor(job, cfg, folder=r["cv_folder"] or "")
+        if status == "cv_error" and LIMIT_RX.search(str(info.get("reason", ""))):
+            stats["limit"] = " ".join(str(info.get("reason", "")).split())[:160]
+            stats["left"] = len(rows) - i
+            log.warning("Claude usage limit reached, stopping: %s", stats["limit"])
+            break
+        if status != "cv_ready":
+            stats["errors"] += 1
+            log.warning("  -> %s %s (old CV kept)", status, info.get("reason", ""))
+            continue
+        db.set_status(con, job.key, "cv_ready", "", cv_folder=info.get("folder", r["cv_folder"]), cv_info=info)
+        stats["rebuilt"] += 1
+        new_cov = info.get("coverage")
+        if info.get("below_target"):
+            stats["below"].append(f"{job.company}: {new_cov}%")
+        else:
+            stats["reached"] += 1
+        log.info("  -> %s%% %s", new_cov, "(below target)" if info.get("below_target") else "")
     return stats
 
 

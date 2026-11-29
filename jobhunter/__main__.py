@@ -10,7 +10,7 @@ import html
 
 from . import attention, db, excel, reasons, replies, secrets, telegram
 from .discovery import companies_cmd, discover
-from .pipeline import fetch, notify, recheck, tailor_matched
+from .pipeline import fetch, notify, rebuild_low_coverage, recheck, tailor_matched
 from .review import serve
 
 CONFIG = db.ROOT / "config.json"
@@ -184,6 +184,8 @@ def main(argv=None) -> int:
     sub.add_parser("claude-token", help="Save a long-lived Claude token for unattended runs (hidden input)")
     sub.add_parser("attention", help="Write the 'needs your attention' document to the Desktop folder")
     sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
+    rb = sub.add_parser("rebuild-low", help="Rebuild queued CVs whose ATS coverage is below ats_min_coverage")
+    rb.add_argument("--limit", type=int, default=0)
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
@@ -226,6 +228,17 @@ def main(argv=None) -> int:
         elif a.cmd == "companies":
             print(companies_cmd(CONFIG, a.action, a.num))
             refresh_docs(load_cfg())
+        elif a.cmd == "rebuild-low":
+            st = rebuild_low_coverage(cfg, a.limit)
+            print(st)
+            refresh_docs(cfg)
+            excel.sync(cfg)
+            msg = f"🔁 <b>Пересборка CV до ATS {int(cfg.get('ats_min_coverage', 95))}%</b>\nПересобрано: {st['rebuilt']}, достигли цели: {st['reached']}"
+            if st["below"]:
+                msg += "\nНиже цели (не хватает честных совпадений): " + html.escape(", ".join(st["below"]))
+            if st.get("limit"):
+                msg += f"\n⛽ Упёрлись в лимит Claude, осталось: {st['left']}"
+            telegram.send(msg)
         elif a.cmd == "recheck":
             print(recheck(cfg))
             refresh_docs(cfg)

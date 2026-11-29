@@ -43,6 +43,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         "🇺🇦 Remote только из Украины — проверь, подходит ли",
         "🔑 Отклик через аккаунт djinni или по e-mail — нужно действие руками",
         "↩️ Компания, куда ты уже откликался — новая роль, реши сам",
+        "📉 CV ниже цели по ATS — не хватает честных совпадений, реши, отправлять ли",
         "🆕 Новые компании, найденные поиском — добавить в список? (./jh companies add <№> / ignore <№>)",
     )}
     keys = list(sec)
@@ -72,6 +73,10 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         loc = (job.location or "").lower()
         if "ukraine" in loc and not re.search(r"poland|europe|emea|worldwide|anywhere|\beu\b", loc):
             sec[keys[4]].append(line(row, job, job.location))
+        info = json.loads(row["cv_info"] or "{}")
+        if st == "cv_ready" and info.get("below_target"):
+            miss = ", ".join(info.get("missing") or [])[:150]
+            sec[keys[7]].append(line(row, job, f"ATS {info.get('coverage')}%" + (f"; нет: {miss}" if miss else "")))
         if job.source == "djinni":
             sec[keys[5]].append(line(row, job, "нужен аккаунт djinni"))
         elif job.apply_email:
@@ -88,7 +93,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
     from .discovery import load_suggestions
     for i, c in enumerate(load_suggestions(), 1):
         if c.get("status") == "new":
-            sec[keys[7]].append(f"[{i}] {c['name']} ({c['ats']}: {c['slug']}) — {c.get('why', '')}\n      {c.get('url', '')}")
+            sec[keys[8]].append(f"[{i}] {c['name']} ({c['ats']}: {c['slug']}) — {c.get('why', '')}\n      {c.get('url', '')}")
     return sec
 
 

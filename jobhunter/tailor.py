@@ -24,11 +24,15 @@ This runs unattended from an automated job pipeline, so:
 - Never ask questions. If the skill's remote-only check says the vacancy is explicitly hybrid or on-site, stop without building anything.
 - If the work mode is not stated ("Work mode: not stated"), do build the CV, and in the cover letter's closing paragraph
   propose working fully remotely from Poland (B2B), phrased as a confident offer, not a condition.
-- Put the output folder under: {out_dir}
+- {folder_rule}
 - Skip the final PDF visual review with the Read tool if it is slow; the build script's page count is enough.
-
+- ATS target: keyword coverage must be at least {ats_min}% (not the skill's default 85%). After each build read the script's
+  "ATS keyword coverage" line; while it is below {ats_min}%, work the MISSING keywords into the summary, skills and
+  experience bullets and rebuild. Stay within the skill's embellishment rules: a keyword that Oleh could not defend in a
+  technical interview (e.g. a hardware/BSP/AOSP specialty he never did) stays out — then report it in "missing".
+{previous}
 Your very last line must be exactly one line in this form (valid JSON, absolute paths):
-RESULT_JSON: {{"status": "ok" | "skipped" | "error", "reason": "<short, when not ok>", "folder": "<output folder>", "cv_pdf": "<path>", "cover_pdf": "<path>", "title": "<file_title used>", "coverage": <ATS keyword coverage percent as a number>, "embellishments": "<one sentence>"}}
+RESULT_JSON: {{"status": "ok" | "skipped" | "error", "reason": "<short, when not ok>", "folder": "<output folder>", "cv_pdf": "<path>", "cover_pdf": "<path>", "title": "<file_title used>", "coverage": <ATS keyword coverage percent as a number>, "missing": ["<keywords still missing>"], "missing_reason": "<why they were left out, one sentence>", "embellishments": "<one sentence>"}}
 """
 
 ALLOWED_TOOLS = [
@@ -63,8 +67,36 @@ def _retry_pdf(folder: Path, attempts: int = 3) -> bool:
     return False
 
 
-def tailor(job: Job, cfg: dict) -> Tuple[str, dict]:
-    """Returns (status, info). status: cv_ready | cv_skipped | cv_error."""
+def tailor(job: Job, cfg: dict, folder: str = "") -> Tuple[str, dict]:
+    """Returns (status, info). Re-runs cv-creator until ATS coverage >= cfg ats_min_coverage (max cfg ats_max_attempts).
+    folder: an existing CV folder of this vacancy to rebuild in place."""
+    ats_min = float(cfg.get("ats_min_coverage", 95))
+    attempts = int(cfg.get("ats_max_attempts", 3))
+    status, info, previous = "cv_error", {}, ""
+    for attempt in range(1, attempts + 1):
+        status, info = _tailor_once(job, cfg, folder, ats_min, previous)
+        if status != "cv_ready":
+            return status, info
+        folder = info.get("folder") or folder
+        cov = _num(info.get("coverage"))
+        info["attempts"] = attempt
+        if cov is not None and cov >= ats_min:
+            return status, info
+        missing = ", ".join(info.get("missing") or [])
+        previous = (f"- Previous attempt reached only {cov}% coverage" + (f"; missing: {missing}" if missing else "") +
+                    f". Rebuild the CV in the same folder ({folder}) and reach at least {ats_min}%.\n")
+    info["below_target"] = True  # could not reach the target truthfully
+    return status, info
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _tailor_once(job: Job, cfg: dict, folder: str, ats_min: float, previous: str) -> Tuple[str, dict]:
     out_dir = Path(cfg.get("cv_output_dir", "~/Desktop/CV_created")).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
     run_dir = ROOT / "data" / "runs" / _safe_name(job.key)
@@ -72,7 +104,10 @@ def tailor(job: Job, cfg: dict) -> Tuple[str, dict]:
     (run_dir / "vacancy.txt").write_text(job.as_vacancy_text(), encoding="utf-8")
 
     cmd = [
-        str(Path(cfg.get("claude_bin", "claude")).expanduser()), "-p", PROMPT.format(out_dir=out_dir),
+        str(Path(cfg.get("claude_bin", "claude")).expanduser()), "-p",
+        PROMPT.format(ats_min=int(ats_min), previous=previous,
+                      folder_rule=(f"Write the output into this existing folder of this vacancy, replacing its files: {folder}"
+                                   if folder else f"Put the output folder under: {out_dir}")),
         "--output-format", "json",
         "--permission-mode", "acceptEdits",
         "--allowedTools", *ALLOWED_TOOLS,
