@@ -110,7 +110,8 @@ def _row_values(row, legacy: Dict[str, str]) -> dict:
         "Папка CV": row["cv_folder"] or "",
         "ATS %": info.get("coverage"),
         "Статус": STATUS_RU.get(row["status"], row["status"]),
-        "Дата отклика": (row["updated_at"] or "")[:10] if row["status"] == "applied" else None,
+        "Дата отклика": (json.loads(row["cv_info"] or "{}").get("applied_date") or None) if job.source == "history"
+                        else ((row["updated_at"] or "")[:10] if row["status"] == "applied" else None),
         "Key": row["key"],
         "_prev": note_prev,
     }
@@ -240,6 +241,10 @@ def sync(cfg: dict) -> Optional[str]:
                 ws.cell(row=r, column=COL[h]).fill = MANUAL_FILL
             if v["_prev"]:
                 ws.cell(row=r, column=COL["Заметки"], value=v["_prev"])
+        if row["source"] == "history" and "REJECTED" in (row["reason"] or "").upper():
+            res = ws.cell(row=r, column=COL["Результат"])
+            if not res.value:
+                res.value = "Отказ"
         reply = replies_by_job.get(row["key"])
         if reply:
             _apply_reply(ws, r, row["key"], reply, mail_state)

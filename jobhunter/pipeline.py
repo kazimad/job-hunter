@@ -117,7 +117,9 @@ def already_applied(cfg: dict, job) -> str:
 
 def _company_count(con, job) -> int:
     c = _norm(job.company, _COMPANY_NOISE)
-    rows = con.execute("SELECT company FROM jobs WHERE status IN ('matched','cv_ready','applied','cv_error') AND key != ?", (job.key,))
+    # earlier applications imported from your sheets (source 'history') do not count toward the cap
+    rows = con.execute("SELECT company FROM jobs WHERE status IN ('matched','cv_ready','applied','cv_error') "
+                       "AND source != 'history' AND key != ?", (job.key,))
     return sum(1 for r in rows if _norm(r["company"], _COMPANY_NOISE) == c)
 
 
