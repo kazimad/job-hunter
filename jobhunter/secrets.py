@@ -48,8 +48,22 @@ def setup_claude_token() -> int:
     if not token:
         print("Пусто — ничего не сохранено.")
         return 1
+    import subprocess
+    print("Проверяю токен…")
+    env = os.environ.copy()
+    env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    try:
+        p = subprocess.run([str(Path("~/.local/bin/claude").expanduser()), "-p", "Reply with exactly: OK",
+                            "--output-format", "text"], capture_output=True, text=True, timeout=120, env=env)
+        out = (p.stdout or "") + (p.stderr or "")
+    except Exception as e:
+        out = str(e)
+    if "OK" not in out or "401" in out or "authenticate" in out.lower():
+        print("Токен не работает (" + " ".join(out.split())[:120] + ").\n"
+              "Скорее всего, он скопировался не целиком. Выполни claude setup-token ещё раз и вставь токен полностью.")
+        return 1
     _save("claude_token.json", {"token": token})
-    print("Сохранено в data/claude_token.json (права 600). Фоновые запуски будут использовать его.")
+    print("Токен работает. Сохранено в data/claude_token.json (права 600). Фоновые запуски будут использовать его.")
     return 0
 
 

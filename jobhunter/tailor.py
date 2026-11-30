@@ -81,11 +81,12 @@ def tailor(job: Job, cfg: dict, folder: str = "", start_info: dict = None) -> Tu
         shutil.rmtree(snap_root, ignore_errors=True)
         shutil.copytree(folder, snap_root / "v0")
         best = (_num(start_cov), dict(start_info or {}), snap_root / "v0")
-    status, info, previous = "cv_error", {}, ""
+    status, info, previous, any_ok = "cv_error", {}, "", False
     for attempt in range(1, attempts + 1):
         status, info = _tailor_once(job, cfg, folder, ats_min, previous)
         if status != "cv_ready":
             break
+        any_ok = True
         folder = info.get("folder") or folder
         cov = _num(info.get("coverage"))
         info["attempts"] = attempt
@@ -99,8 +100,8 @@ def tailor(job: Job, cfg: dict, folder: str = "", start_info: dict = None) -> Tu
         missing = ", ".join(info.get("missing") or [])
         previous = (f"- Previous attempt reached only {cov}% coverage" + (f"; missing: {missing}" if missing else "") +
                     f". Rebuild the CV in the same folder ({folder}) and reach at least {ats_min}%.\n")
-    if best is None:
-        return status, info
+    if best is None or not any_ok:
+        return status, info  # no attempt worked (auth, limit, timeout): report the error, keep the old CV untouched
     cov_now = _num(info.get("coverage")) if status == "cv_ready" else None
     if cov_now is None or best[0] > cov_now:
         # restore the best version's files into the folder

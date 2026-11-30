@@ -13,7 +13,8 @@ from .sources import all_sources
 from .tailor import tailor
 
 log = logging.getLogger("jobhunter")
-LIMIT_RX = re.compile(r"hit your .*limit|usage limit|out of usage credits|rate limit", re.I)
+LIMIT_RX = re.compile(r"hit your .*limit|usage limit|out of usage credits|rate limit|"
+                      r"failed to authenticate|oauth access token is invalid|\b401\b|please run /login|not logged in", re.I)
 
 
 def fetch(cfg: dict) -> dict:
