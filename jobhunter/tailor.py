@@ -46,6 +46,28 @@ def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s)[:120]
 
 
+def cover_letter_company(folder: Path) -> str:
+    """Company named in the cover letter ("Hiring Team, <company>"), or ''."""
+    import html as _html
+    import zipfile
+    for f in folder.glob("Cover*.docx"):
+        try:
+            x = zipfile.ZipFile(f).read("word/document.xml").decode("utf-8", "replace")
+        except Exception:
+            return ""
+        s = " ".join(_html.unescape(t) for t in re.findall(r"<w:t[^>]*>([^<]*)</w:t>", x))
+        m = re.search(r"Hiring Team, (.{2,60}?)\s+Re:", s)
+        return m.group(1).strip() if m else ""
+    return ""
+
+
+def same_company(a: str, b: str) -> bool:
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    first = re.findall(r"[a-z0-9]+", (a or "").lower())
+    na, nb = norm(a), norm(b)
+    return bool(na and nb) and (na in nb or nb in na or (first and first[0] in nb))
+
+
 def _retry_pdf(folder: Path, attempts: int = 3) -> bool:
     """Convert the folder's .docx files to .pdf with the cv-creator build script's converter."""
     import importlib.util
@@ -188,6 +210,11 @@ def _tailor_once(job: Job, cfg: dict, folder: str, ats_min: float, previous: str
             info["pdf_retry"] = True
     if folder and Path(folder).is_dir() and any(Path(folder).glob("CV-*.pdf")):
         info.pop("reason", None) if info.get("pdf_retry") else None
+        addressee = cover_letter_company(Path(folder))
+        if addressee and not same_company(job.company, addressee):
+            # documents of another vacancy ended up here: never queue them
+            info["reason"] = f"cover letter addressed to '{addressee}', not '{job.company}'"
+            return "cv_error", info
         return "cv_ready", info
     info.setdefault("reason", (p.stderr or text or "no output")[-500:])
     return "cv_error", info
