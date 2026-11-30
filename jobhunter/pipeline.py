@@ -182,7 +182,7 @@ def rebuild_low_coverage(cfg: dict, limit: int = 0, force: bool = False) -> dict
     for i, (cov, r) in enumerate(rows[: limit or len(rows)]):
         job = db.job_from_row(r)
         log.info("Rebuilding CV (%s%% < %s%%): %s | %s", cov, ats_min, job.title, job.company)
-        status, info = tailor(job, cfg, folder=r["cv_folder"] or "")
+        status, info = tailor(job, cfg, folder=r["cv_folder"] or "", start_info=json.loads(r["cv_info"] or "{}"))
         if status == "cv_error" and LIMIT_RX.search(str(info.get("reason", ""))):
             stats["limit"] = " ".join(str(info.get("reason", "")).split())[:160]
             stats["left"] = len(rows) - i

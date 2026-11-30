@@ -67,26 +67,52 @@ def _retry_pdf(folder: Path, attempts: int = 3) -> bool:
     return False
 
 
-def tailor(job: Job, cfg: dict, folder: str = "") -> Tuple[str, dict]:
+def tailor(job: Job, cfg: dict, folder: str = "", start_info: dict = None) -> Tuple[str, dict]:
     """Returns (status, info). Re-runs cv-creator until ATS coverage >= cfg ats_min_coverage (max cfg ats_max_attempts).
-    folder: an existing CV folder of this vacancy to rebuild in place."""
+    folder/start_info: an existing CV folder of this vacancy (and its info) to rebuild in place; if no attempt beats it,
+    the existing version is kept."""
+    start_cov = (start_info or {}).get("coverage")
+    import shutil
     ats_min = float(cfg.get("ats_min_coverage", 95))
     attempts = int(cfg.get("ats_max_attempts", 3))
+    snap_root = ROOT / "data" / "runs" / _safe_name(job.key) / "best"
+    best = None  # (coverage, info, snapshot dir) — the best version wins, not the last one
+    if folder and Path(folder).is_dir() and _num(start_cov) is not None:
+        shutil.rmtree(snap_root, ignore_errors=True)
+        shutil.copytree(folder, snap_root / "v0")
+        best = (_num(start_cov), dict(start_info or {}), snap_root / "v0")
     status, info, previous = "cv_error", {}, ""
     for attempt in range(1, attempts + 1):
         status, info = _tailor_once(job, cfg, folder, ats_min, previous)
         if status != "cv_ready":
-            return status, info
+            break
         folder = info.get("folder") or folder
         cov = _num(info.get("coverage"))
         info["attempts"] = attempt
+        if cov is not None and (best is None or cov > best[0]):
+            snap = snap_root / f"v{attempt}"
+            shutil.rmtree(snap, ignore_errors=True)
+            shutil.copytree(folder, snap)
+            best = (cov, dict(info), snap)
         if cov is not None and cov >= ats_min:
             return status, info
         missing = ", ".join(info.get("missing") or [])
         previous = (f"- Previous attempt reached only {cov}% coverage" + (f"; missing: {missing}" if missing else "") +
                     f". Rebuild the CV in the same folder ({folder}) and reach at least {ats_min}%.\n")
-    info["below_target"] = True  # could not reach the target truthfully
-    return status, info
+    if best is None:
+        return status, info
+    cov_now = _num(info.get("coverage")) if status == "cv_ready" else None
+    if cov_now is None or best[0] > cov_now:
+        # restore the best version's files into the folder
+        for f in Path(folder).iterdir():
+            if f.is_file():
+                f.unlink()
+        for f in best[2].iterdir():
+            shutil.copy2(f, Path(folder) / f.name)
+        info = dict(best[1])
+        info["restored_best"] = True
+    info["below_target"] = best[0] < ats_min  # could not reach the target truthfully
+    return "cv_ready", info
 
 
 def _num(v):
