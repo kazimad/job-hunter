@@ -164,7 +164,7 @@ def recheck(cfg: dict) -> dict:
     return stats
 
 
-def rebuild_low_coverage(cfg: dict, limit: int = 0) -> dict:
+def rebuild_low_coverage(cfg: dict, limit: int = 0, force: bool = False) -> dict:
     """Rebuild CVs in the queue (cv_ready) whose ATS coverage is below cfg ats_min_coverage, in their own folders."""
     con = db.connect()
     ats_min = float(cfg.get("ats_min_coverage", 95))
@@ -175,8 +175,8 @@ def rebuild_low_coverage(cfg: dict, limit: int = 0) -> dict:
             cov = float(info.get("coverage"))
         except (TypeError, ValueError):
             cov = 0.0
-        if cov < ats_min:
-            rows.append((cov, r))
+        if cov < ats_min and not (info.get("below_target") and not force):
+            rows.append((cov, r))  # CVs already rebuilt to their honest maximum are skipped unless force
     rows.sort(key=lambda x: salary_priority(db.job_from_row(x[1]), cfg))
     stats = {"rebuilt": 0, "reached": 0, "below": [], "errors": 0, "left": 0}
     for i, (cov, r) in enumerate(rows[: limit or len(rows)]):

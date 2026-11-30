@@ -186,6 +186,7 @@ def main(argv=None) -> int:
     sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
     rb = sub.add_parser("rebuild-low", help="Rebuild queued CVs whose ATS coverage is below ats_min_coverage")
     rb.add_argument("--limit", type=int, default=0)
+    rb.add_argument("--force", action="store_true", help="Also retry CVs already marked as below target")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
@@ -229,7 +230,7 @@ def main(argv=None) -> int:
             print(companies_cmd(CONFIG, a.action, a.num))
             refresh_docs(load_cfg())
         elif a.cmd == "rebuild-low":
-            st = rebuild_low_coverage(cfg, a.limit)
+            st = rebuild_low_coverage(cfg, a.limit, a.force)
             print(st)
             refresh_docs(cfg)
             excel.sync(cfg)
