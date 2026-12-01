@@ -33,6 +33,33 @@ def avoided_company(company: str, cfg: dict) -> str:
     return ""
 
 
+# Office presence hidden in the description of a vacancy that the board lists as "remote"
+# ("1 dzień w miesiącu biuro w Warszawie", "4 days in the office", "hybrid model").
+_OFFICE_RX = [re.compile(p, re.I) for p in (
+    r"\bhybrid\s+(?:work\w*|model|mode|role|position|setup|arrangement|schedule|format|policy|environment|basis)\b",
+    r"\b(?:work\w*|role|position|job)\s+(?:is\s+|will be\s+)?(?:in\s+(?:a\s+)?)?hybrid\b(?!\s+(?:app|mobile|develop|framework))",
+    r"\b(?:prac\w*|model\w*|tryb\w*|system\w*|form\w*)\s+hybrydow\w*|\bhybrydow\w*\s+(?:prac|model|tryb)\w*",
+    r"\b(?:\d|one|two|three|four|five)(?:\s*-\s*\d)?\s*(?:x\s*)?days?\b[^.\n]{0,30}?\b(?:in|at|from)\s+(?:the\s+|our\s+)?(?:office|site)\b",
+    r"\b(?:on-?site|in-office|office-based)\s+(?:work|role|position|presence|days?|attendance)\b",
+    r"\b(?:\d|jeden|jeden|dwa|trzy|cztery)\s*(?:dzie[nń]|dni)\b[^.\n]{0,30}?\bbiur\w*",
+    r"\bprac\w*\s+(?:stacjonarn\w*|z\s+biura|w\s+biurze)",
+)]
+_OPTIONAL_RX = re.compile(
+    r"\b(?:optional\w*|if you (?:prefer|wish|want|like)|you can (?:also )?work from|not required|no need|"
+    r"no office|without (?:any )?office|fully remote\w*|100% remote\w*|or (?:in )?(?:a )?hybrid|możliwoś\w*|mozliwos\w*|opcjonaln\w*|"
+    r"jeśli chcesz|jesli chcesz|nie wymag\w*|nie ma obowiązku)\b", re.I)
+
+
+def office_requirement(text: str) -> str:
+    """Sentence of the description that requires office / hybrid presence, or ''."""
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", text or ""):
+        for rx in _OFFICE_RX:
+            m = rx.search(sentence)
+            if m and not _OPTIONAL_RX.search(sentence):
+                return sentence.strip()[:120]
+    return ""
+
+
 def quick_check(job: Job, cfg: dict) -> str:
     title = job.title
     avoided = avoided_company(job.company, cfg)
@@ -63,6 +90,10 @@ def full_check(job: Job, cfg: dict) -> str:
     # hybrid / office are rejected; an unstated work mode passes — the cover letter then proposes full remote
     if cfg.get("remote_only") and job.workplace in ("hybrid", "office"):
         return f"work mode: {job.workplace}"
+    if cfg.get("remote_only"):
+        office = office_requirement(job.description)
+        if office:
+            return f"work mode: office days in description ('{office}')"
     # International boards say where the remote candidate may live ("USA only", "Europe", "Worldwide")
     ok_locations = cfg.get("location_ok_any", [])
     # a bare "Remote" / "Remote job" without a country restricts nothing
