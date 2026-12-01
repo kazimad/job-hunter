@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Job Hunter CLI wrapper: ./jh fetch | tailor | run | review | excel | telegram | test-notify | list [status]
+# Job Hunter CLI wrapper: ./jh fetch | tailor | run | review | excel | telegram | bot | test-notify | list [status]
 #
 # Exit codes from Python: 0 ok, 3 = failure already reported to macOS + Telegram.
 # Anything else (venv missing, import error, killed process) is reported from here,
@@ -14,7 +14,7 @@ if [[ ! -x ./.venv/bin/python ]]; then
   /usr/bin/python3 -m venv .venv && ./.venv/bin/pip install -q -r requirements.txt || { echo "Не удалось создать .venv: нужен python3 (xcode-select --install)"; exit 1; }
 fi
 
-if [[ "$1" == "setup" || "$1" == "review" || "$1" == "telegram" || "$1" == "mail-setup" || "$1" == "claude-token" ]]; then
+if [[ "$1" == "setup" || "$1" == "review" || "$1" == "telegram" || "$1" == "mail-setup" || "$1" == "claude-token" || "$1" == "bot" ]]; then
   exec ./.venv/bin/python -m jobhunter "$@"
 fi
 

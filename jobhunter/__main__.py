@@ -93,7 +93,7 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
         if t["left"]:
             out.append(f"⏳ Ещё ждут CV: {t['left']} (сделаются в следующий запуск или ./jh tailor)")
     pending = len(db.by_status(db.connect(), "cv_ready"))
-    out.append(f"📬 В очереди на отклик: <b>{pending}</b> → <code>./jh review</code>" if pending else "📭 Очередь на отклик пуста")
+    out.append(f"📬 В очереди на отклик: <b>{pending}</b> → /queue или <code>./jh review</code>" if pending else "📭 Очередь на отклик пуста")
     sec = attention.collect(load_cfg())
     att = sum(len(v) for v in sec.values())
     if att:
@@ -193,6 +193,7 @@ def main(argv=None) -> int:
     rb.add_argument("--force", action="store_true", help="Also retry CVs already marked as below target")
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
+    sub.add_parser("bot", help="Listen for commands sent to your Telegram bot (launchd keeps it running)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
     pj = sub.add_parser("pracuj", help="pracuj.pl offers waiting for the browser: list | details KEY FILE")
     pj.add_argument("action", nargs="?", default="list", choices=["list", "details"])
@@ -264,6 +265,9 @@ def main(argv=None) -> int:
             print(f"{attention.write(cfg)} пунктов → Требуют внимания.txt")
         elif a.cmd == "telegram":
             return telegram.setup()
+        elif a.cmd == "bot":
+            from .bot import run as bot_run
+            return bot_run()
         elif a.cmd == "test-notify":
             announce("Job Hunter — тест уведомлений", f={"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0})
             print("Telegram:", "подключён" if telegram.enabled() else "не настроен (./jh telegram)")

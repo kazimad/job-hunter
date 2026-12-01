@@ -55,7 +55,7 @@ def claude_bin(cfg: dict = None) -> str:
     return str(Path("~/.local/bin/claude").expanduser())
 
 
-DEFAULT_MODELS = {"cv": "sonnet", "discovery": "haiku", "replies": "haiku"}
+DEFAULT_MODELS = {"cv": "sonnet", "discovery": "haiku", "replies": "haiku", "bot": "sonnet"}
 
 
 def claude_model(cfg: dict, task: str) -> str:

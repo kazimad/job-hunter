@@ -4,6 +4,8 @@ Setup (once): ./jh telegram
   1. Create a bot with @BotFather in Telegram (/newbot) and copy its token.
   2. Run ./jh telegram, paste the token (input is hidden), then send any message to your bot.
   3. The chat id is detected automatically; token + chat id are saved to data/telegram.json (chmod 600, not in git).
+
+Commands sent to the bot are handled by ./jh bot (jobhunter/bot.py), kept running by launchd.
 """
 from __future__ import annotations
 
@@ -40,17 +42,64 @@ def _call(token: str, method: str, params: dict, timeout: int = 20) -> dict:
         return json.loads(r.read().decode())
 
 
-def send(html_text: str) -> Optional[str]:
-    """Send an HTML-formatted message. Returns an error string or None. No-op if not configured."""
+def api(method: str, params: dict, timeout: int = 20) -> dict:
+    """Call a Bot API method with the saved token. Raises when Telegram is not configured or the call fails."""
+    c = _load()
+    if not c:
+        raise RuntimeError("Telegram не настроен (./jh telegram)")
+    res = _call(c["token"], method, params, timeout)
+    if not res.get("ok"):
+        raise RuntimeError(res.get("description") or str(res))
+    return res.get("result")
+
+
+def chat_id() -> Optional[int]:
+    c = _load()
+    return c["chat_id"] if c else None
+
+
+def send(html_text: str, markup: Optional[dict] = None, parse_mode: str = "HTML") -> Optional[str]:
+    """Send a message (HTML by default; parse_mode="" for plain text). markup = inline keyboard, attached to the
+    last chunk. Returns an error string or None. No-op if not configured."""
     c = _load()
     if not c:
         return None
     # Telegram limit is 4096 chars per message
     chunks = [html_text[i:i + 3900] for i in range(0, len(html_text), 3900)] or [""]
     try:
-        for ch in chunks:
-            _call(c["token"], "sendMessage", {"chat_id": c["chat_id"], "text": ch, "parse_mode": "HTML",
-                                               "disable_web_page_preview": "true"})
+        for n, ch in enumerate(chunks):
+            params = {"chat_id": c["chat_id"], "text": ch, "disable_web_page_preview": "true"}
+            if parse_mode:
+                params["parse_mode"] = parse_mode
+            if markup and n == len(chunks) - 1:
+                params["reply_markup"] = json.dumps(markup)
+            _call(c["token"], "sendMessage", params)
+        return None
+    except Exception as e:
+        return f"Telegram: {e}"
+
+
+def send_document(path, caption: str = "") -> Optional[str]:
+    """Upload a local file to the chat. Returns an error string or None."""
+    from pathlib import Path
+    import uuid
+    c = _load()
+    if not c:
+        return None
+    path = Path(path)
+    boundary = uuid.uuid4().hex
+    parts = []
+    for k, v in (("chat_id", str(c["chat_id"])), ("caption", caption[:1000])):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    fname = urllib.parse.quote(path.name)
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{fname}"; '
+                 f"filename*=UTF-8''{fname}\r\nContent-Type: application/octet-stream\r\n\r\n".encode())
+    body = b"".join(parts) + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(API.format(token=c["token"], method="sendDocument"), data=body, method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            json.loads(r.read().decode())
         return None
     except Exception as e:
         return f"Telegram: {e}"
@@ -85,6 +134,6 @@ def setup() -> int:
     CREDS.parent.mkdir(parents=True, exist_ok=True)
     CREDS.write_text(json.dumps({"token": token, "chat_id": chat_id}), encoding="utf-8")
     os.chmod(CREDS, 0o600)
-    err = send("✅ <b>Job Hunter</b> подключён. Сюда будут приходить отчёты после каждого запуска.")
+    err = send("✅ <b>Job Hunter</b> подключён. Сюда будут приходить отчёты после каждого запуска, а команды смотри в /help.")
     print(err or "Готово: тестовое сообщение отправлено в Telegram.")
     return 1 if err else 0

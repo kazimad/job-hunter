@@ -36,8 +36,8 @@
   "legacy_tracking_sheets": [],
   "claude_bin": "",
   "claude_model": "",
-  "claude_models": {"cv": "sonnet", "discovery": "haiku", "replies": "haiku"},
-  "_claude_models_note": "model per headless task (cv, discovery, replies); a non-empty claude_model overrides it for all tasks",
+  "claude_models": {"cv": "sonnet", "discovery": "haiku", "replies": "haiku", "bot": "sonnet"},
+  "_claude_models_note": "model per headless task (cv, discovery, replies, bot = free-text questions in Telegram); a non-empty claude_model overrides it for all tasks",
   "claude_timeout_sec": 900,
   "review_port": 8765,
   "desired_rate": {
@@ -48,6 +48,15 @@
     "hours_per_month": 168,
     "hours_per_year": 2016,
     "uop_to_b2b": 1.0
+  },
+  "bot": {
+    "queue_limit": 10,
+    "max_age_hours": 12,
+    "max_turns": 15,
+    "timeout_sec": 300,
+    "session_hours": 3,
+    "allowed_tools": [],
+    "_note": "Telegram commands (./jh bot). allowed_tools empty = read-only defaults + editing config.json; max_age_hours: older messages (sent while the Mac slept) are skipped"
   },
   "mail": {
     "first_run_days": 30,

@@ -5,6 +5,8 @@
 #   com.jobhunter.mail       every hour     `jh mail --daily` mailbox check; real work once a day, as soon as the
 #                                           Mac is awake and online (skips when already done today).
 #                                           Installed only after ./jh mail-setup.
+#   com.jobhunter.bot        always running `jh bot`  answers commands sent to your Telegram bot (/help there).
+#                                           Installed only after ./jh telegram.
 # If the Mac is asleep at a scheduled time, launchd runs the job right after it wakes up.
 # Remove all with: scripts/install_schedule.sh --uninstall
 set -e
@@ -66,6 +68,7 @@ if [[ "$1" == "--uninstall" ]]; then
   remove com.jobhunter.weekly
   remove com.jobhunter.discovery
   remove com.jobhunter.mail
+  remove com.jobhunter.bot
   echo "Removed Job Hunter schedules"
   exit 0
 fi
@@ -82,4 +85,11 @@ if [[ -f "$ROOT/data/mail.json" ]]; then
   echo "Installed: mailbox check once a day (hourly attempts while the Mac is awake)"
 else
   echo "Mailbox check not enabled yet: run ./jh mail-setup, then this script again"
+fi
+
+if [[ -f "$ROOT/data/telegram.json" ]]; then
+  install_job com.jobhunter.bot bot "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer>" bot
+  echo "Installed: Telegram commands (always on while the Mac is awake; send /help to your bot)"
+else
+  echo "Telegram commands not enabled yet: run ./jh telegram, then this script again"
 fi
