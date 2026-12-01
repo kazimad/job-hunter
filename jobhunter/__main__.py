@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 import traceback
+from pathlib import Path
 
 import html
 
@@ -67,6 +68,8 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
     out = [f"<b>{e(title)}</b>"]
     if f is not None:
         out.append(f"🔎 Просмотрено: {f['seen']}, новых: {f['new']}, подходят: <b>{f['matched']}</b>, отсеяно: {f['rejected']}")
+        if f.get("needs_details"):
+            out.append(f"🌐 pracuj.pl: {f['needs_details']} вакансий ждут открытия в браузере (скажи Claude «обработай pracuj»)")
         if f["errors"]:
             out.append(f"⚠️ Ошибок парсинга: {f['errors']}")
             out += [f"   – {e(x)}" for x in f.get("error_details", [])]
@@ -191,6 +194,10 @@ def main(argv=None) -> int:
     sub.add_parser("recheck", help="Re-apply filters (rate, languages, ...) to vacancies waiting for a CV")
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
+    pj = sub.add_parser("pracuj", help="pracuj.pl offers waiting for the browser: list | details KEY FILE")
+    pj.add_argument("action", nargs="?", default="list", choices=["list", "details"])
+    pj.add_argument("key", nargs="?", default="")
+    pj.add_argument("file", nargs="?", default="", help="text of the offer page, saved from the built-in browser")
     ls = sub.add_parser("list", help="Print vacancies by status")
     ls.add_argument("status", nargs="?", default="cv_ready")
     a = ap.parse_args(argv)
@@ -262,6 +269,13 @@ def main(argv=None) -> int:
             print("Telegram:", "подключён" if telegram.enabled() else "не настроен (./jh telegram)")
         elif a.cmd == "review":
             serve(cfg)
+        elif a.cmd == "pracuj":
+            from .sources import pracuj_mail
+            if a.action == "details":
+                print(pracuj_mail.ingest_page(cfg, a.key, Path(a.file).expanduser().read_text(encoding="utf-8")))
+                refresh_docs(cfg)
+            else:
+                print(json.dumps(pracuj_mail.pending(db.connect()), ensure_ascii=False, indent=1))
         elif a.cmd == "list":
             con = db.connect()
             for row in db.by_status(con, a.status):

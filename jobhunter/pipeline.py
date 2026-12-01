@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import db
 from .filters import avoided_company, full_check, quick_check
+from .models import NeedsBrowser
 from .salary import priority as salary_priority
 from .sources import all_sources
 from .tailor import tailor
@@ -51,6 +52,12 @@ def process_jobs(con, cfg: dict, name: str, jobs, fetch_details, stats: dict) ->
                 fetch_details(job)
                 db.save_job(con, job)
                 reason = full_check(job, cfg)
+            except NeedsBrowser:
+                db.save_job(con, job)
+                db.set_status(con, job.key, "needs_details", "page opens only in a browser")
+                stats["needs_details"] = stats.get("needs_details", 0) + 1
+                log.info("  ? %s | %s | waits for the browser", job.title, job.company)
+                continue
             except Exception as e:
                 if "HTTP Error 404" in str(e) or "HTTP Error 410" in str(e):
                     # listed but the page is gone: the vacancy was closed
@@ -64,28 +71,34 @@ def process_jobs(con, cfg: dict, name: str, jobs, fetch_details, stats: dict) ->
                 if len(stats["error_details"]) < 5:
                     stats["error_details"].append(f"{name}: детали «{job.title}» ({job.company}) — {str(e)[:150]}")
                 continue
-        if not reason:
-            dup = _duplicate_of(con, job)
-            if dup:
-                reason = f"duplicate of {dup}"
-        if not reason:
-            reason = already_applied(cfg, job)
-        if not reason:
-            cap = int(cfg.get("max_per_company", 0) or 0)
-            if cap and _company_count(con, job) >= cap:
-                reason = f"already {cap} vacancies from this company in the queue"
-        if not reason:
-            prev = _existing_cv_folder(cfg, job)
-            if prev:
-                reason = f"CV already made earlier: {prev}"
-        if reason:
-            db.set_status(con, job.key, "rejected", reason)
-            stats["rejected"] += 1
-            log.info("  - %s | %s | %s", job.title, job.company, reason)
-        else:
-            db.set_status(con, job.key, "matched")
-            stats["matched"] += 1
-            log.info("  + %s | %s", job.title, job.company)
+        decide(con, cfg, job, reason, stats)
+
+
+def decide(con, cfg: dict, job, reason: str, stats: dict) -> str:
+    """Final checks after details are loaded; sets status matched / rejected. Returns the rejection reason or ''."""
+    if not reason:
+        dup = _duplicate_of(con, job)
+        if dup:
+            reason = f"duplicate of {dup}"
+    if not reason:
+        reason = already_applied(cfg, job)
+    if not reason:
+        cap = int(cfg.get("max_per_company", 0) or 0)
+        if cap and _company_count(con, job) >= cap:
+            reason = f"already {cap} vacancies from this company in the queue"
+    if not reason:
+        prev = _existing_cv_folder(cfg, job)
+        if prev:
+            reason = f"CV already made earlier: {prev}"
+    if reason:
+        db.set_status(con, job.key, "rejected", reason)
+        stats["rejected"] += 1
+        log.info("  - %s | %s | %s", job.title, job.company, reason)
+    else:
+        db.set_status(con, job.key, "matched")
+        stats["matched"] += 1
+        log.info("  + %s | %s", job.title, job.company)
+    return reason
 
 
 _COMPANY_NOISE = re.compile(r"\b(sp\.?\s*z\s*o\.?\s*o\.?|spółka.*|s\.a\.|sa|polska|poland|ltd|gmbh|inc)\b|[^\w\s]", re.I)

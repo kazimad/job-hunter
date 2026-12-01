@@ -93,7 +93,8 @@ cd ~/job-hunter
 ./jh reasons          # обновить «Причины отсеивания.txt»
 ./jh recheck          # заново применить фильтры к очереди после смены настроек
 ./jh review           # очередь одобрения в браузере: http://localhost:8765
-./jh list rejected    # вакансии по статусу: matched | cv_ready | cv_error | applied | skipped | rejected
+./jh pracuj           # вакансии из писем pracuj.pl, ждущие открытия в браузере (см. «Источники»)
+./jh list rejected    # вакансии по статусу: needs_details | matched | cv_ready | cv_error | applied | skipped | rejected
 ```
 
 Расписание (по Варшаве): понедельник 14:00 — `jh run`, вторник 14:00 — `jh discover`:
@@ -115,7 +116,7 @@ scripts/install_schedule.sh --uninstall  # удалить
 | `jobhunter/review.py` | локальная веб-очередь одобрения |
 | `data/jobs.sqlite` | все вакансии и их статусы (не коммитится) |
 
-Статусы: `new → rejected | matched → cv_ready | cv_error | cv_skipped → applied | skipped`.
+Статусы: `new → rejected | needs_details (pracuj.pl, ждёт браузера) | matched → cv_ready | cv_error | cv_skipped → applied | skipped`.
 
 ## Источники
 
@@ -133,8 +134,15 @@ scripts/install_schedule.sh --uninstall  # удалить
 | **Intellias** | WordPress REST API `career.intellias.com/wp-json/wp/v2/vacancy` |
 | **DataArt** | API сайта `websitesapi.dataart.com` (все вакансии), remote — по тегам `Remote.<страна>` |
 
-**pracuj.pl и theprotocol.it не подключены**: оба закрыты Cloudflare-проверкой на ботов, а обходить защиту
+**pracuj.pl и theprotocol.it не парсятся**: оба закрыты Cloudflare-проверкой на ботов, а обходить защиту
 проект не будет. То же с **SoftServe** (защита Imperva/Incapsula).
+
+**pracuj.pl через письма** (источник `pracuj_mail`): Job Hunter читает рекомендации от
+`rekomendacje@wysylka.pracuj.pl` за 14 дней (IMAP, только чтение) и берёт из карточек название, компанию, город и
+зарплату. Режима работы и описания в письмах нет, поэтому прошедшие фильтр по названию / зарплате / компании
+вакансии ждут в статусе `needs_details`. Скажи Claude в интерактивной сессии «обработай pracuj» — скилл
+`pracuj-offers` откроет страницы во встроенном браузере и передаст текст в `./jh pracuj details <key> <файл>`;
+дальше обычные фильтры (гибрид / офис отсеиваются) и CV. `./jh pracuj` — список ждущих.
 GlobalLogic периодически отвечает защитой Imperva — тогда в отчёте будет ошибка, обходить её проект не будет.
 
 Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):

@@ -6,6 +6,11 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 
+class NeedsBrowser(Exception):
+    """fetch_details() can't load this page unattended (bot protection): the vacancy waits in status
+    'needs_details' until an interactive session opens it in the built-in browser."""
+
+
 @dataclass
 class Job:
     source: str              # "justjoin" | "nofluffjobs"

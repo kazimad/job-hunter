@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from typing import Dict
 
-from . import ats
+from . import ats, pracuj_mail
 from . import (bulldogjob, dataart, djinni, globallogic, intellias, justjoin, nofluffjobs, remoteok, remotive,
                solidjobs, weworkremotely)
 
 # name -> (list_jobs, fetch_details)
-# pracuj.pl and theprotocol.it are not here: both sit behind a Cloudflare bot challenge,
-# and the project does not try to get around bot protection. Same for SoftServe (Imperva/Incapsula).
+# pracuj.pl and theprotocol.it are not parsed: both sit behind a Cloudflare bot challenge,
+# and the project does not try to get around bot protection. pracuj.pl offers come from its recommendation
+# emails instead ("pracuj_mail"); their pages are opened later in the built-in browser. Same for SoftServe (Imperva/Incapsula).
 # Ciklum is not here: jobs.ciklum.com has had no new vacancies since Dec 2024.
 SOURCES: Dict[str, tuple] = {
     "justjoin": (justjoin.list_jobs, justjoin.fetch_details),
@@ -19,6 +20,7 @@ SOURCES: Dict[str, tuple] = {
     "remoteok": (remoteok.list_jobs, remoteok.fetch_details),
     "remotive": (remotive.list_jobs, remotive.fetch_details),
     "weworkremotely": (weworkremotely.list_jobs, weworkremotely.fetch_details),
+    "pracuj_mail": (pracuj_mail.list_jobs, pracuj_mail.fetch_details),
     # company career sites
     "globallogic": (globallogic.list_jobs, globallogic.fetch_details),
     "intellias": (intellias.list_jobs, intellias.fetch_details),

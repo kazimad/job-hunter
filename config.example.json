@@ -1,7 +1,7 @@
 {
   "_note": "Neutral defaults. Your own settings live in config.json (not in git), written by ./jh setup; keys missing there are taken from here.",
   "sources": [],
-  "_sources_note": "IT job boards built in: justjoin, nofluffjobs, solidjobs, bulldogjob, djinni, remoteok, remotive, weworkremotely, globallogic, intellias, dataart. For other professions leave empty: vacancies then come from company career boards (\"companies\") and the weekly open-web search (jh discover).",
+  "_sources_note": "IT job boards built in: justjoin, nofluffjobs, solidjobs, bulldogjob, djinni, remoteok, remotive, weworkremotely, globallogic, intellias, dataart; plus pracuj_mail (offers from pracuj.pl recommendation emails in your mailbox, needs ./jh mail-setup; their pages are opened in an interactive Claude session: ./jh pracuj). For other professions leave empty: vacancies then come from company career boards (\"companies\") and the weekly open-web search (jh discover).",
   "companies": [],
   "remote_only": false,
   "location_ok_any": [],
