@@ -25,9 +25,18 @@ challenge or CAPTCHA, stop and ask the user to open that page once in the browse
 For each `cv_ready` vacancy with a key starting `pracuj:`:
 - Open its URL. The user must already be signed in to pracuj.pl in the browser pane; if the page asks to log in,
   stop and ask them to sign in there (never type a password).
-- Click «Aplikuj» / «Aplikuj szybko». If it leads to the employer's own site (Workday, SmartRecruiters, …) and that
-  needs an account, skip it and tell the user.
+- Click «Aplikuj» / «Aplikuj szybko». Often pracuj.pl then says the employer wants its own form
+  («Pracodawca prosi o wypełnienie swojego formularza»): «Kontynuuj aplikowanie» opens that form (sii.pl, elevato,
+  Traffit, …) in a NEW tab, while the pracuj.pl tab already shows «Dziękujemy». That thank-you page means nothing —
+  the application exists only once the employer's form in the new tab is submitted. If that form needs an account,
+  skip it and tell the user.
+- Answers for the employer's questions (rate, contract, work mode, start date, languages, consents) are in
+  config.json → application_defaults. Consents: required + future recruitments; never marketing; never create an
+  account on the employer's portal.
+- The browser can upload only files inside the project folder: copy the CV PDF to `data/upload/` (git-ignored),
+  upload it from there, and delete the copy afterwards.
 - Attach the CV PDF from the vacancy's `cv_folder` (and the cover letter if there is a field for it). Use only data
   already in the pracuj.pl profile or in config.json → candidate; never invent answers to screening questions —
   ask the user when one has no known answer.
-- After sending, mark it applied in the review UI flow the user normally uses (or tell the user which ones were sent).
+- After the employer's confirmation page, mark it applied: `db.set_status(con, key, "applied", "sent via …")`
+  with the project's `.venv/bin/python`, then `./jh excel`.
