@@ -6,11 +6,14 @@
 по желанию — **Telegram** (отчёты) и **Gmail** (проверка ответов работодателей). Для PDF — LibreOffice
 (`brew install --cask libreoffice`) или Pages.
 
+Распакуй архив `job-hunter.zip` в домашнюю папку (получится `~/job-hunter`) и запусти мастер:
+
 ```bash
-git clone https://github.com/kazimad/job-hunter.git ~/job-hunter
 cd ~/job-hunter
 ./jh setup
 ```
+
+(Если у тебя есть доступ к git-репозиторию — можно вместо архива `git clone … ~/job-hunter`.)
 
 Мастер `./jh setup` сам создаст окружение Python и по шагам спросит:
 1. **о тебе** — имя, контакты, город и страну, право на работу, языки, язык CV;
