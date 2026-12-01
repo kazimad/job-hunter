@@ -16,7 +16,7 @@ from typing import List, Optional
 
 from . import db
 from .models import Job
-from .config import claude_bin
+from .config import claude_cmd
 from .secrets import claude_env
 
 log = logging.getLogger("jobhunter")
@@ -60,11 +60,9 @@ def _classify(cfg: dict, emails: List[dict], apps: List[dict]) -> List[dict]:
     who = {"name": cand.get("name") or "", "ui_language": cand.get("ui_language") or "ru"}
     inp.write_text(json.dumps({"today": date.today().isoformat(), "candidate": who, "emails": emails, "applications": apps},
                               ensure_ascii=False, indent=1), encoding="utf-8")
-    cmd = [claude_bin(cfg), "-p", f"/application-replies {inp} {out}",
-           "--output-format", "json", "--permission-mode", "acceptEdits",
-           "--allowedTools", "Skill", "Read", "Write", "--add-dir", str(run)]
-    if cfg.get("claude_model"):
-        cmd += ["--model", cfg["claude_model"]]
+    cmd = claude_cmd(cfg, "replies", f"/application-replies {inp} {out}") + [
+        "--permission-mode", "acceptEdits", "--max-turns", "15",
+        "--allowedTools", "Skill", "Read", "Write", "--add-dir", str(run)]
     p = subprocess.run(cmd, cwd=db.ROOT, capture_output=True, text=True, timeout=900, env=claude_env())
     (run / "claude_stdout.json").write_text(p.stdout or "", encoding="utf-8")
     (run / "claude_stderr.txt").write_text(p.stderr or "", encoding="utf-8")

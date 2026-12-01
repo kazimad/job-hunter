@@ -55,6 +55,29 @@ def claude_bin(cfg: dict = None) -> str:
     return str(Path("~/.local/bin/claude").expanduser())
 
 
+DEFAULT_MODELS = {"cv": "sonnet", "discovery": "haiku", "replies": "haiku"}
+
+
+def claude_model(cfg: dict, task: str) -> str:
+    """Model for one headless task: config "claude_model" (one model for all tasks) if set, else "claude_models"[task],
+    else the built-in default."""
+    cfg = cfg or {}
+    return cfg.get("claude_model") or (cfg.get("claude_models") or {}).get(task) or DEFAULT_MODELS.get(task, "")
+
+
+def claude_cmd(cfg: dict, task: str, prompt: str, user_settings: bool = False) -> list:
+    """`claude -p <prompt>` with the flags every headless run shares, to keep the per-turn context small:
+    no MCP servers / claude.ai connectors, and (unless user_settings) no user-level settings, plugins and skills —
+    only this project's skills. Pass user_settings=True when the task needs a skill from ~/.claude/skills."""
+    cmd = [claude_bin(cfg), "-p", prompt, "--output-format", "json",
+           "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+           "--setting-sources", "user,project,local" if user_settings else "project,local"]
+    model = claude_model(cfg, task)
+    if model:
+        cmd += ["--model", model]
+    return cmd
+
+
 def candidate(cfg: dict) -> dict:
     """The job seeker's profile. Falls back to the original single-user keys for configs made before setup existed."""
     c = dict(cfg.get("candidate") or {})

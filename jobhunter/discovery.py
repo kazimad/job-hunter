@@ -20,7 +20,7 @@ from typing import List, Tuple
 
 from . import db
 from .models import Job
-from .config import claude_bin
+from .config import claude_cmd
 from .secrets import claude_env
 from .sources import SOURCES
 
@@ -79,8 +79,10 @@ def _context(cfg: dict, run_dir: Path) -> Path:
     ctx = {
         "today": date.today().isoformat(),
         "time_budget_min": max(1, int(d.get("timeout_sec", 900)) // 60 - 3),
-        "max_searches": int(d.get("max_searches", 25)),
-        "max_vacancies": int(d.get("max_vacancies", 30)),
+        "max_searches": int(d.get("max_searches", 15)),
+        "max_fetches": int(d.get("max_fetches", 25)),
+        "max_vacancies": int(d.get("max_vacancies", 20)),
+        "vacancies_dir": str(run_dir / "vacancies"),
         "known_companies": known,
         "known_domains": sorted(BOARD_DOMAINS[s] for s in cfg.get("sources", []) if s in BOARD_DOMAINS)
                          + (["pracuj.pl", "theprotocol.it"] if prof["country"].lower() in ("poland", "polska") else [])
@@ -99,13 +101,11 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
     run_dir.mkdir(parents=True, exist_ok=True)
     ctx = _context(cfg, run_dir)
     out = run_dir / "result.json"
+    (run_dir / "vacancies").mkdir(exist_ok=True)
     d = cfg.get("discovery") or {}
-    cmd = [claude_bin(cfg), "-p",
-           f"/job-discovery {out} {ctx}",
-           "--output-format", "json", "--permission-mode", "acceptEdits",
-           "--allowedTools", *TOOLS, "--add-dir", str(run_dir)]
-    if cfg.get("claude_model"):
-        cmd += ["--model", cfg["claude_model"]]
+    cmd = claude_cmd(cfg, "discovery", f"/job-discovery {out} {ctx}") + [
+        "--permission-mode", "acceptEdits", "--max-turns", str(int(d.get("max_turns", 45))),
+        "--allowedTools", *TOOLS, "--add-dir", str(run_dir)]
     log.info("Discovery: searching the web for up to %d min", int(d.get("timeout_sec", 900)) // 60)
     try:
         p = subprocess.run(cmd, cwd=db.ROOT, capture_output=True, text=True,
@@ -114,10 +114,29 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
         (run_dir / "claude_stderr.txt").write_text(p.stderr or "", encoding="utf-8")
     except subprocess.TimeoutExpired:
         log.info("Discovery: time budget used up, taking partial results")
+    return _collect(run_dir, out), run_dir
+
+
+def _collect(run_dir: Path, out: Path) -> dict:
+    """result.json (bookkeeping, maybe vacancies from an older skill version) + one file per vacancy in vacancies/.
+    The per-vacancy files survive a timeout or the turn limit even when result.json was never written."""
     try:
-        return json.loads(out.read_text(encoding="utf-8")), run_dir
+        res = json.loads(out.read_text(encoding="utf-8"))
     except Exception:
-        return {}, run_dir
+        res = {}
+    vac = list(res.get("vacancies") or [])
+    seen = {v.get("url") for v in vac if isinstance(v, dict)}
+    for f in sorted((run_dir / "vacancies").glob("*.json")):
+        try:
+            v = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(v, dict) and v.get("url") not in seen:
+            vac.append(v)
+            seen.add(v.get("url"))
+    if vac:
+        res["vacancies"] = vac
+    return res
 
 
 def _to_job(v: dict) -> Job:
@@ -173,10 +192,7 @@ def discover(cfg: dict, from_file: str = "") -> dict:
         return stats
     if from_file:  # ingest a saved result (e.g. from a run that was stopped)
         run_dir = Path(from_file).expanduser().parent
-        try:
-            res = json.loads(Path(from_file).expanduser().read_text(encoding="utf-8"))
-        except Exception:
-            res = {}
+        res = _collect(run_dir, Path(from_file).expanduser())
     else:
         res, run_dir = _run_skill(cfg)
     if not res:
