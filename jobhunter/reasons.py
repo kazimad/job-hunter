@@ -10,11 +10,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Tuple
 
-from . import db
+from . import db, salary
 
 # (regex on the stored reason, human label). First match wins; order matters.
 RULES: List[Tuple[str, str]] = [
-    (r"^title: not android", "Название не про Android / mobile"),
+    (r"^title: not (android|target)", "Название не про нужную профессию"),
     (r"^title contains '(ios|flutter|react native)'", "Другая мобильная платформа (iOS, Flutter, React Native)"),
     (r"^title contains '(qa|aqa|tester|test engineer)'", "Тестирование / QA"),
     (r"^title contains '(german|niemieck\w*|deutsch|french|dutch)'", "Нужен немецкий / другой язык (в названии)"),
@@ -25,10 +25,9 @@ RULES: List[Tuple[str, str]] = [
     (r"^work mode: office", "Офис, не remote"),
     (r"^work mode", "Формат работы не указан как remote"),
     (r"^location:", "Remote только для другой страны / региона"),
-    (r"^requires language pl", "Требуется польский C1+"),
-    (r"^requires language", "Требуется другой иностранный язык (немецкий и т.п.)"),
-    (r"^salary:", "Ставка ниже желаемой (минус допуск)"),
-    (r"^description doesn't mention", "В описании нет Android"),
+        (r"^requires language", "Требуется другой иностранный язык (немецкий и т.п.)"),
+    (r"^salary:", "Ставка ниже желаемой (минимум − допуск)"),
+    (r"^description doesn't mention", "В описании нет ключевых слов профессии"),
     (r"^duplicate of", "Дубликат (та же вакансия в другом городе / на другом сайте)"),
     (r"^already \d+ vacancies from this company", "Лимит вакансий на одну компанию"),
     (r"^cv already made", "CV под эту компанию уже делали раньше"),
@@ -67,7 +66,7 @@ def build(cfg: dict) -> str:
         f"Всего вакансий просмотрено: {seen}",
         f"Отсеяно фильтрами:          {rejected}",
         f"Прошли фильтры:             {passed}",
-        f"Желаемая ставка: от {want.get('min_pln_hour_b2b', '?')} PLN/h B2B, "
+        f"Желаемая ставка: от {salary.fmt_user(salary.min_rate(cfg), cfg) if salary.min_rate(cfg) else 'не задана'}, "
         f"допуск {want.get('tolerance_pct', 0)}%",
         "",
         f"{'Причина':<62}{'Всего':>8}{'За 7 дней':>12}",
@@ -76,13 +75,13 @@ def build(cfg: dict) -> str:
     for lab, n in total.most_common():
         lines.append(f"{lab:<62}{n:>8}{week.get(lab, 0):>12}")
     lines += ["-" * 82,
-              "«Название не про Android» — это в основном вакансии других специальностей с общих досок",
-              "(solid.jobs, weworkremotely и карьерные сайты компаний отдают все вакансии сразу)."]
+              "«Название не про нужную профессию» — это в основном вакансии других специальностей с общих досок",
+              "и карьерных сайтов компаний: они отдают все вакансии сразу."]
     return "\n".join(lines) + "\n"
 
 
 def write(cfg: dict) -> Path:
-    path = Path(cfg.get("project_dir", "~/Desktop/Job Hunter")).expanduser() / "Причины отсеивания.txt"
+    path = Path(cfg.get("project_dir", "~/Job Hunter")).expanduser() / "Причины отсеивания.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(build(cfg), encoding="utf-8")
     return path

@@ -53,7 +53,8 @@ def setup_claude_token() -> int:
     env = os.environ.copy()
     env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     try:
-        p = subprocess.run([str(Path("~/.local/bin/claude").expanduser()), "-p", "Reply with exactly: OK",
+        from .config import claude_bin
+        p = subprocess.run([claude_bin(), "-p", "Reply with exactly: OK",
                             "--output-format", "text"], capture_output=True, text=True, timeout=120, env=env)
         out = (p.stdout or "") + (p.stderr or "")
     except Exception as e:

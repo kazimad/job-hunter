@@ -66,10 +66,10 @@ def quick_check(job: Job, cfg: dict) -> str:
     if avoided:
         return f"avoided company: {avoided}"
     if not _has_any(title, cfg.get("title_must_match_any", [])):
-        return "title: not Android/mobile"
+        return "title: not target role"
     # "iOS / Android" style titles are fine: only exclude iOS when Android isn't in the title too
     excl = [w for w in cfg.get("title_exclude_any", [])
-            if not (w.lower() == "ios" and "android" in title.lower())]
+            if not (w.lower() == "ios" and "android" in title.lower())]  # "iOS / Android" titles
     bad = _has_any(title, excl)
     if bad:
         return f"title contains '{bad}'"
@@ -103,7 +103,7 @@ def full_check(job: Job, cfg: dict) -> str:
     body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
     must = cfg.get("body_must_mention_any", [])
     if must and not _has_any(body, must):
-        return "description doesn't mention Android"
+        return f"description doesn't mention {must[0]}"
     block = {k.lower(): [v.lower() for v in vals] for k, vals in cfg.get("required_language_blocklist", {}).items()}
     for lang in job.languages:
         code, level = str(lang.get("code", "")).lower(), str(lang.get("level", "")).lower()

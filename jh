@@ -8,7 +8,13 @@ cd "$(dirname "$0")" || exit 1
 ERR_LOG="data/logs/last_error.txt"
 mkdir -p data/logs
 
-if [[ "$1" == "review" || "$1" == "telegram" || "$1" == "mail-setup" || "$1" == "claude-token" ]]; then
+# First run on a new Mac: create the Python environment
+if [[ ! -x ./.venv/bin/python ]]; then
+  echo "Создаю окружение Python (.venv)…"
+  /usr/bin/python3 -m venv .venv && ./.venv/bin/pip install -q -r requirements.txt || { echo "Не удалось создать .venv: нужен python3 (xcode-select --install)"; exit 1; }
+fi
+
+if [[ "$1" == "setup" || "$1" == "review" || "$1" == "telegram" || "$1" == "mail-setup" || "$1" == "claude-token" ]]; then
   exec ./.venv/bin/python -m jobhunter "$@"
 fi
 

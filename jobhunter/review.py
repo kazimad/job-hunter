@@ -105,7 +105,7 @@ def card(r, cv_root: Path) -> str:
         actions = f'<button onclick="act(\'{k}\',\'retry\')">Повторить генерацию CV</button>'
     chips = "".join(f"<span>{esc(s)}</span>" for s in job.skills[:12])
     return f"""<div class="card"><div class="t"><a href="{esc(job.url)}" target="_blank">{esc(job.title)}</a></div>
-<div class="m">{esc(job.company)} · {esc(job.source)} · {esc(job.workplace)} · {esc(job.seniority)} · {esc(job.salary)} <b>{esc(job.rate_pln_h)}</b></div>
+<div class="m">{esc(job.company)} · {esc(job.source)} · {esc(job.workplace)} · {esc(job.seniority)} · {esc(job.salary)} <b>{esc(salary.display(job.rate_pln_h))}</b></div>
 <div class="chips">{chips}</div>{why}{emb}
 <div class="row">{actions}{files}{mail}{cov}</div>
 <details><summary>Текст вакансии</summary><pre>{esc(job.description)}</pre></details></div>"""
@@ -114,7 +114,7 @@ def card(r, cv_root: Path) -> str:
 def serve(cfg: dict) -> None:
     cfg_ref["cfg"] = cfg
     port = int(cfg.get("review_port", 8765))
-    cv_root = Path(cfg.get("cv_output_dir", "~/Desktop/CV_created")).expanduser().resolve()
+    cv_root = Path(cfg.get("cv_output_dir", "~/Job Hunter/CVs")).expanduser().resolve()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):

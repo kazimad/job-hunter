@@ -19,26 +19,26 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List
 
-from . import db, excel
+from . import db, excel, salary
 
 RECENT_DAYS = 14   # rejected vacancies older than this are not shown
 
 
 def _rate_top(job) -> float:
-    m = re.findall(r"(\d+)\s*PLN/h", job.rate_pln_h or "")
-    return float(m[-1]) if m else 0.0
+    return salary.top_rate(job)
 
 
 def collect(cfg: dict) -> Dict[str, List[str]]:
     con = db.connect()
-    want = cfg.get("desired_rate") or {}
-    rmin = float(want.get("min_pln_hour_b2b", 0) or 0)
+    rmin = salary.min_rate(cfg)
+    rmin_txt = salary.fmt_user(rmin, cfg) if rmin else ""
+    country = ((cfg.get("candidate") or {}).get("country") or "Poland").lower()
     recent = (datetime.now() - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")
     legacy = excel.legacy_companies(cfg)
     sec: Dict[str, List[str]] = {k: [] for k in (
-        "🔥 Ставка �от желаемой подтверждена — откликнуться в первую очередь",
+        f"🔥 Ставка от {rmin_txt} подтверждена — откликнуться в первую очередь",
         "⚠️ Не удалось сделать CV — повтори в ./jh review (вкладка «Ошибки») или сделай вручную",
-        "💬 Чуть ниже желаемой ставки — CV делаем, на собеседовании торгуйся до желаемой",
+        f"💬 Чуть ниже желаемой ставки — CV делаем, на собеседовании торгуйся до {rmin_txt}",
         "❓ Формат работы не указан — уточни у рекрутера remote",
         "🇺🇦 Remote только из Украины — проверь, подходит ли",
         "🔑 Отклик через аккаунт djinni или по e-mail — нужно действие руками",
@@ -51,7 +51,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
     def line(row, job, note: str = "") -> str:
         bits = [f"{job.company} — {job.title}"]
         if job.rate_pln_h:
-            bits.append(job.rate_pln_h)
+            bits.append(salary.display(job.rate_pln_h, cfg))
         if note:
             bits.append(note)
         return " | ".join(bits) + f"\n      {job.url}"
@@ -71,7 +71,7 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         if not job.workplace:
             sec[keys[3]].append(line(row, job))
         loc = (job.location or "").lower()
-        if "ukraine" in loc and not re.search(r"poland|europe|emea|worldwide|anywhere|\beu\b", loc):
+        if country == "poland" and "ukraine" in loc and not re.search(r"poland|europe|emea|worldwide|anywhere|\beu\b", loc):
             sec[keys[4]].append(line(row, job, job.location))
         info = json.loads(row["cv_info"] or "{}")
         if st == "cv_ready" and info.get("below_target"):
@@ -111,7 +111,7 @@ def write(cfg: dict) -> int:
         out.append("")
     if total == 0:
         out.append("Сейчас ничего не требует внимания.")
-    path = Path(cfg.get("project_dir", "~/Desktop/Job Hunter")).expanduser() / "Требуют внимания.txt"
+    path = Path(cfg.get("project_dir", "~/Job Hunter")).expanduser() / "Требуют внимания.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     return total

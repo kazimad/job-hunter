@@ -171,17 +171,78 @@ def parse_text(text: str, default_type: str = "", require_keyword: bool = False)
 
 
 def describe(rng: Optional[Tuple[float, float]]) -> str:
+    """Internal unit text stored in job.rate_pln_h (always PLN/h B2B-equivalent); shown to the user via display()."""
     if not rng:
         return ""
     lo, hi = rng
     return f"≈ {lo:.0f}–{hi:.0f} PLN/h B2B" if round(lo) != round(hi) else f"≈ {hi:.0f} PLN/h B2B"
 
 
+# ---- the job seeker's own units ----
+# Internally every rate is PLN per hour, B2B-equivalent. A user from another country sets
+# preferences.currency / rate_period / min_rate (e.g. 4500 EUR per month) and sees amounts in those units.
+
+def _div(period: str, cfg: dict) -> float:
+    s = {**DEFAULTS, **(cfg.get("salary") or {})}
+    return {"hour": 1, "day": s["hours_per_day"], "month": s["hours_per_month"], "year": s["hours_per_year"]}[period]
+
+
+def user_unit(cfg: dict) -> Tuple[str, str]:
+    p = cfg.get("preferences") or {}
+    return (p.get("currency") or "PLN").upper(), _period(p.get("rate_period") or "hour")
+
+
+def min_rate(cfg: dict) -> float:
+    """Desired minimum in the internal unit (PLN/h B2B-equivalent); 0 = no salary filter."""
+    p = cfg.get("preferences") or {}
+    if p.get("min_rate"):
+        cur, per = user_unit(cfg)
+        try:
+            return float(p["min_rate"]) * rates().get(cur, 0) / _div(per, cfg)
+        except Exception:
+            return 0.0
+    return float((cfg.get("desired_rate") or {}).get("min_pln_hour_b2b", 0) or 0)
+
+
+def to_user(value_pln_h: float, cfg: dict) -> float:
+    cur, per = user_unit(cfg)
+    r = rates().get(cur) or 1.0
+    return value_pln_h * _div(per, cfg) / r
+
+
+def fmt_user(value_pln_h: float, cfg: dict) -> str:
+    cur, per = user_unit(cfg)
+    v = to_user(value_pln_h, cfg)
+    num = f"{v:,.0f}".replace(",", " ")
+    if (cur, per) == ("PLN", "hour"):
+        return f"{num} PLN/h"
+    return f"{num} {cur}/{ {'hour': 'h', 'day': 'day', 'month': 'month', 'year': 'year'}[per] }"
+
+
+def display(rate_text: str, cfg: dict = None) -> str:
+    """job.rate_pln_h ("≈ 150–180 PLN/h B2B") in the user's units; unchanged for PLN/h users."""
+    if cfg is None:
+        try:
+            from .config import load
+            cfg = load()
+        except Exception:
+            return rate_text or ""
+    cur, per = user_unit(cfg)
+    if not rate_text or (cur, per) == ("PLN", "hour"):
+        return rate_text or ""
+    nums = [float(x) for x in re.findall(r"(\d+)\s*(?=[–-]|\s*PLN/h)", rate_text)]
+    if not nums:
+        return rate_text
+    cur_, per_ = fmt_user(nums[-1], cfg).split(" ")[-1], None
+    vals = [f"{to_user(n, cfg):,.0f}".replace(",", " ") for n in nums]
+    return "≈ " + "–".join(vals) + " " + cur_
+
+
 def check(job, cfg: dict) -> str:
     """'' if the vacancy can pay the desired rate (or salary is unknown), else a rejection reason."""
     want = cfg.get("desired_rate") or {}
-    min_rate = float(want.get("min_pln_hour_b2b", 0) or 0)
-    if not min_rate:
+    rmin = min_rate(cfg)
+    if not rmin:
         return ""
     ranges = list(job.salary_ranges or [])
     if not ranges:
@@ -192,8 +253,8 @@ def check(job, cfg: dict) -> str:
     if best is None:
         return ""  # salary not disclosed: keep, recruiters often pay more than they publish
     tolerance = float(want.get("tolerance_pct", 0) or 0) / 100
-    if best[1] < min_rate * (1 - tolerance):
-        return f"salary: up to {best[1]:.0f} PLN/h B2B < {min_rate * (1 - tolerance):.0f}"
+    if best[1] < rmin * (1 - tolerance):
+        return f"salary: up to {fmt_user(best[1], cfg)} < {fmt_user(rmin * (1 - tolerance), cfg)}"
     return ""
 
 
@@ -205,7 +266,7 @@ def top_rate(job) -> float:
 
 def priority(job, cfg: dict) -> tuple:
     """Sort key: confirmed >= desired rate first, then salary unknown, then slightly below; higher rate first."""
-    rmin = float((cfg.get("desired_rate") or {}).get("min_pln_hour_b2b", 0) or 0)
+    rmin = min_rate(cfg)
     top = top_rate(job)
     group = 0 if top and top >= rmin else 1 if not top else 2
     return (group, -top)

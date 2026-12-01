@@ -1,7 +1,7 @@
 #!/bin/zsh
-# Installs launchd jobs (local time; this Mac is set to Europe/Warsaw):
-#   com.jobhunter.weekly     Monday  14:00  `jh run`          parse sites -> filter -> tailor CVs -> report
-#   com.jobhunter.discovery  Tuesday 14:00  `jh discover`     open-web search for new vacancies (job-discovery skill)
+# Installs launchd jobs (this Mac's local time; days/hours from config.json "schedule", default Mon/Tue 14:00):
+#   com.jobhunter.weekly     `jh run`          parse sites -> filter -> tailor CVs -> report
+#   com.jobhunter.discovery  `jh discover`     open-web search for new vacancies (job-discovery skill)
 #   com.jobhunter.mail       every hour     `jh mail --daily` mailbox check; real work once a day, as soon as the
 #                                           Mac is awake and online (skips when already done today).
 #                                           Installed only after ./jh mail-setup.
@@ -10,6 +10,17 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AGENTS="$HOME/Library/LaunchAgents"
+PY="$ROOT/.venv/bin/python"
+# "run_weekday run_hour discover_weekday discover_hour claude_dir"
+read RUN_D RUN_H DSC_D DSC_H CLAUDE_DIR <<< "$(cd "$ROOT" && "$PY" -c '
+import os
+from jobhunter import config
+try: c = config.load()
+except Exception: c = {}
+s = c.get("schedule") or {}
+r, d = s.get("run") or {}, s.get("discover") or {}
+print(r.get("weekday", 1), r.get("hour", 14), d.get("weekday", 2), d.get("hour", 14), os.path.dirname(config.claude_bin(c)))
+')"
 
 remove() {
   launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
@@ -34,7 +45,7 @@ install_job() {
   $schedule
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>$CLAUDE_DIR:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>$HOME</string>
     <key>LANG</key><string>en_US.UTF-8</string>
   </dict>
@@ -47,8 +58,8 @@ EOF
   launchctl bootstrap "gui/$(id -u)" "$AGENTS/$label.plist"
 }
 
-weekly() {  # weekday (1 = Monday) at 14:00
-  echo "<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>$1</integer><key>Hour</key><integer>14</integer><key>Minute</key><integer>0</integer></dict>"
+weekly() {  # weekday (1 = Monday) at hour
+  echo "<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>$1</integer><key>Hour</key><integer>$2</integer><key>Minute</key><integer>0</integer></dict>"
 }
 
 if [[ "$1" == "--uninstall" ]]; then
@@ -60,10 +71,11 @@ if [[ "$1" == "--uninstall" ]]; then
 fi
 
 mkdir -p "$ROOT/data/logs" "$AGENTS"
-install_job com.jobhunter.weekly weekly "$(weekly 1)" run
-install_job com.jobhunter.discovery discovery "$(weekly 2)" discover
+install_job com.jobhunter.weekly weekly "$(weekly $RUN_D $RUN_H)" run
+install_job com.jobhunter.discovery discovery "$(weekly $DSC_D $DSC_H)" discover
 TZ_NAME=$(readlink /etc/localtime | sed 's#.*/zoneinfo/##')
-echo "Installed: Monday 14:00 jh run · Tuesday 14:00 jh discover ($TZ_NAME)"
+DAYS=(Sun Mon Tue Wed Thu Fri Sat Sun)
+echo "Installed: ${DAYS[$((RUN_D+1))]} $RUN_H:00 jh run · ${DAYS[$((DSC_D+1))]} $DSC_H:00 jh discover ($TZ_NAME)"
 
 if [[ -f "$ROOT/data/mail.json" ]]; then
   install_job com.jobhunter.mail mail "<key>StartInterval</key><integer>3600</integer><key>RunAtLoad</key><true/>" mail --daily

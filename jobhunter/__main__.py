@@ -8,18 +8,17 @@ import traceback
 
 import html
 
-from . import attention, db, excel, reasons, replies, secrets, telegram
+from . import attention, config, db, excel, reasons, replies, secrets, telegram
 from .discovery import companies_cmd, discover
 from .pipeline import fetch, notify, rebuild_low_coverage, recheck, tailor_matched
 from .review import serve
 
-CONFIG = db.ROOT / "config.json"
 LOGS = {"run": "weekly", "discover": "discovery", "mail": "mail"}  # launchd log file per scheduled command
 log = logging.getLogger("jobhunter")
 
 
 def load_cfg() -> dict:
-    return json.loads(CONFIG.read_text(encoding="utf-8"))
+    return config.load()
 
 
 def _names(items, n: int = 4) -> str:
@@ -165,15 +164,17 @@ def mail_cmd(cfg: dict, daily: bool) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="jh", description="Job Hunter: find vacancies, tailor CVs, review & apply")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    st = sub.add_parser("setup", help="First-run setup: your profile, CV, job search, notifications, schedule")
+    st.add_argument("--step", default="", help="Re-run one step: profile | cv | search | secrets | schedule")
     sub.add_parser("fetch", help="Parse sites and filter new vacancies")
     t = sub.add_parser("tailor", help="Generate CVs for matched vacancies via cv-creator")
     t.add_argument("--limit", type=int, default=0)
     t.add_argument("--key", default="", help="Only this job key (source:slug)")
-    r = sub.add_parser("run", help="fetch + tailor + Excel + notification (Monday 14:00 schedule)")
+    r = sub.add_parser("run", help="fetch + tailor + Excel + notification (weekly schedule)")
     r.add_argument("--limit", type=int, default=0)
     sub.add_parser("review", help="Open the local approval queue in the browser")
-    sub.add_parser("excel", help="Sync the Excel tracker on the Desktop now")
-    ds = sub.add_parser("discover", help="Search the open web for new vacancies (job-discovery skill; Tuesday 14:00 schedule)")
+    sub.add_parser("excel", help="Sync the Excel tracker now")
+    ds = sub.add_parser("discover", help="Search the open web for new vacancies (job-discovery skill; weekly schedule)")
     ds.add_argument("--from", dest="from_file", default="", help="Ingest a saved data/discovery/<run>/result.json instead of searching")
     cp = sub.add_parser("companies", help="Company boards suggested by discovery: list | add N | ignore N")
     cp.add_argument("action", nargs="?", default="", choices=["", "add", "ignore"])
@@ -182,8 +183,8 @@ def main(argv=None) -> int:
     ml.add_argument("--daily", action="store_true", help="Do nothing if a check already succeeded today")
     sub.add_parser("mail-setup", help="Save IMAP login for the mailbox check (hidden input)")
     sub.add_parser("claude-token", help="Save a long-lived Claude token for unattended runs (hidden input)")
-    sub.add_parser("attention", help="Write the 'needs your attention' document to the Desktop folder")
-    sub.add_parser("reasons", help="Write the rejection-reasons summary to the Desktop folder")
+    sub.add_parser("attention", help="Write the 'needs your attention' document to the project folder")
+    sub.add_parser("reasons", help="Write the rejection-reasons summary to the project folder")
     rb = sub.add_parser("rebuild-low", help="Rebuild queued CVs whose ATS coverage is below ats_min_coverage")
     rb.add_argument("--limit", type=int, default=0)
     rb.add_argument("--force", action="store_true", help="Also retry CVs already marked as below target")
@@ -195,7 +196,14 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    cfg = load_cfg()
+    if a.cmd == "setup":
+        from .setup import run as setup_run
+        return setup_run(a.step)
+    try:
+        cfg = load_cfg()
+    except config.NotConfigured as e:
+        print(e)
+        return 2
 
     try:
         if a.cmd == "fetch":
@@ -227,7 +235,7 @@ def main(argv=None) -> int:
             refresh_docs(cfg)
             announce("Job Hunter — поиск новых вакансий завершён", d=dsc)
         elif a.cmd == "companies":
-            print(companies_cmd(CONFIG, a.action, a.num))
+            print(companies_cmd(config.CONFIG, a.action, a.num))
             refresh_docs(load_cfg())
         elif a.cmd == "rebuild-low":
             st = rebuild_low_coverage(cfg, a.limit, a.force)

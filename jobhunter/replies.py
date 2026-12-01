@@ -16,6 +16,7 @@ from typing import List, Optional
 
 from . import db
 from .models import Job
+from .config import claude_bin
 from .secrets import claude_env
 
 log = logging.getLogger("jobhunter")
@@ -55,9 +56,11 @@ def _classify(cfg: dict, emails: List[dict], apps: List[dict]) -> List[dict]:
     run = DIR / datetime.now().strftime("%Y-%m-%d_%H%M")
     run.mkdir(parents=True, exist_ok=True)
     inp, out = run / "input.json", run / "output.json"
-    inp.write_text(json.dumps({"today": date.today().isoformat(), "emails": emails, "applications": apps},
+    cand = cfg.get("candidate") or {}
+    who = {"name": cand.get("name") or "", "ui_language": cand.get("ui_language") or "ru"}
+    inp.write_text(json.dumps({"today": date.today().isoformat(), "candidate": who, "emails": emails, "applications": apps},
                               ensure_ascii=False, indent=1), encoding="utf-8")
-    cmd = [str(Path(cfg.get("claude_bin", "claude")).expanduser()), "-p", f"/application-replies {inp} {out}",
+    cmd = [claude_bin(cfg), "-p", f"/application-replies {inp} {out}",
            "--output-format", "json", "--permission-mode", "acceptEdits",
            "--allowedTools", "Skill", "Read", "Write", "--add-dir", str(run)]
     if cfg.get("claude_model"):

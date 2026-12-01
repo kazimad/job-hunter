@@ -18,7 +18,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import db
+from . import db, salary
 
 SHEET = "Отклики"
 STATS = "Статистика"
@@ -104,7 +104,7 @@ def _row_values(row, legacy: Dict[str, str]) -> dict:
         "Должность": job.title,
         "Сайт": job.source,
         "Формат": job.workplace or "не указан",
-        "Зарплата": " ".join(x for x in [job.salary, f"({job.rate_pln_h})" if job.rate_pln_h else ""] if x),
+        "Зарплата": " ".join(x for x in [job.salary, f"({salary.display(job.rate_pln_h)})" if job.rate_pln_h else ""] if x),
         "Вакансия": job.url,
         "Отклик": job.apply_url or job.url,
         "Папка CV": row["cv_folder"] or "",

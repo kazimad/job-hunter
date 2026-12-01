@@ -1,0 +1,52 @@
+{
+  "_note": "Neutral defaults. Your own settings live in config.json (not in git), written by ./jh setup; keys missing there are taken from here.",
+  "sources": [],
+  "_sources_note": "IT job boards built in: justjoin, nofluffjobs, solidjobs, bulldogjob, djinni, remoteok, remotive, weworkremotely, globallogic, intellias, dataart. For other professions leave empty: vacancies then come from company career boards (\"companies\") and the weekly open-web search (jh discover).",
+  "companies": [],
+  "remote_only": false,
+  "location_ok_any": [],
+  "title_must_match_any": [],
+  "title_exclude_any": [],
+  "seniority_allowed": [],
+  "body_must_mention_any": [],
+  "avoid_companies": [],
+  "required_language_blocklist": {},
+  "max_cv_per_run": 15,
+  "max_per_company": 2,
+  "ats_min_coverage": 90,
+  "ats_max_attempts": 3,
+  "discovery": {
+    "enabled": true,
+    "timeout_sec": 900,
+    "max_searches": 25,
+    "max_vacancies": 30,
+    "max_age_days": 30
+  },
+  "schedule": {
+    "run": {"weekday": 1, "hour": 14},
+    "discover": {"weekday": 2, "hour": 14},
+    "_note": "weekday 1 = Monday … 7 = Sunday, local time; apply with scripts/install_schedule.sh"
+  },
+  "project_dir": "~/Job Hunter",
+  "cv_output_dir": "~/Job Hunter/CVs",
+  "excel_file": "~/Job Hunter/Job Hunter - Applications.xlsx",
+  "legacy_cv_dirs": [],
+  "legacy_tracking_sheets": [],
+  "claude_bin": "",
+  "claude_model": "",
+  "claude_timeout_sec": 900,
+  "review_port": 8765,
+  "desired_rate": {
+    "tolerance_pct": 10
+  },
+  "salary": {
+    "hours_per_day": 8,
+    "hours_per_month": 168,
+    "hours_per_year": 2016,
+    "uop_to_b2b": 1.0
+  },
+  "mail": {
+    "first_run_days": 30,
+    "archive_categories": ["ack", "rejection"]
+  }
+}

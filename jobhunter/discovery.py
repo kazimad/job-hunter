@@ -20,6 +20,7 @@ from typing import List, Tuple
 
 from . import db
 from .models import Job
+from .config import claude_bin
 from .secrets import claude_env
 from .sources import SOURCES
 
@@ -34,12 +35,47 @@ BOARD_DOMAINS = {
 TOOLS = ["Skill", "WebSearch", "WebFetch", "Read", "Write", "Grep", "Bash(date:*)"]
 
 
+def _profile(cfg: dict) -> dict:
+    """Candidate profile + search preferences for the skill. Falls back to values derived from the
+    original single-user config keys when cfg has no "candidate" / "preferences" blocks."""
+    cand, pref = cfg.get("candidate") or {}, cfg.get("preferences") or {}
+    ad = cfg.get("application_defaults") or {}
+    rate = cfg.get("desired_rate") or {}
+    roles = cand.get("target_roles") or [t for t in cfg.get("title_must_match_any", [])]
+    langs = cand.get("languages")
+    if langs is None:
+        langs = [{"language": k.capitalize(), "level": ad[k]} for k in ("english", "polish") if ad.get(k)]
+    min_rate = pref.get("min_rate")
+    if min_rate is None and rate.get("min_pln_hour_b2b") is not None and not pref:
+        min_rate = rate["min_pln_hour_b2b"]
+    work_mode = pref.get("work_mode") or ("remote" if cfg.get("remote_only") else "any")
+    return {
+        "role": cand.get("role") or (roles[0] if cand.get("target_roles") else "Senior Android Engineer"),
+        "summary": cand.get("summary") or ("" if cand else
+                   "Senior/Lead Android Engineer, 11+ years: Kotlin, Jetpack Compose, Kotlin Multiplatform, "
+                   "Clean Architecture; fintech and e-commerce products."),
+        "target_roles": roles,
+        "search_terms": pref.get("search_terms") or (["android", "kotlin"] if not cand else roles),
+        "years_experience": cand.get("years_experience", "" if cand else 11),
+        "industries": cand.get("industries") or ([] if cand else ["fintech", "e-commerce"]),
+        "country": cand.get("country") or ("" if cand else "Poland"),
+        "city": cand.get("city") or ("" if cand else "Warsaw"),
+        "languages": langs,
+        "work_mode": work_mode,
+        "contract": pref.get("contract") or ad.get("contract", ""),
+        "min_rate": min_rate,
+        "currency": pref.get("currency") or ("PLN" if min_rate is not None else ""),
+        "rate_period": pref.get("rate_period") or ("hour" if min_rate is not None else ""),
+    }
+
+
 def _context(cfg: dict, run_dir: Path) -> Path:
     con = db.connect()
     urls = run_dir / "known_urls.txt"
     urls.write_text("\n".join(r[0] for r in con.execute("SELECT url FROM jobs") if r[0]), encoding="utf-8")
     d = cfg.get("discovery") or {}
     known = sorted({c["name"] for c in cfg.get("companies", [])} | {s["name"] for s in load_suggestions()})
+    prof = _profile(cfg)
     ctx = {
         "today": date.today().isoformat(),
         "time_budget_min": max(1, int(d.get("timeout_sec", 900)) // 60 - 3),
@@ -47,9 +83,11 @@ def _context(cfg: dict, run_dir: Path) -> Path:
         "max_vacancies": int(d.get("max_vacancies", 30)),
         "known_companies": known,
         "known_domains": sorted(BOARD_DOMAINS[s] for s in cfg.get("sources", []) if s in BOARD_DOMAINS)
-                         + ["pracuj.pl", "theprotocol.it", "linkedin.com"],
+                         + (["pracuj.pl", "theprotocol.it"] if prof["country"].lower() in ("poland", "polska") else [])
+                         + ["linkedin.com"],
         "known_urls_file": str(urls),
         "avoid_companies": cfg.get("avoid_companies", []),
+        **prof,
     }
     p = run_dir / "context.json"
     p.write_text(json.dumps(ctx, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -62,7 +100,7 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
     ctx = _context(cfg, run_dir)
     out = run_dir / "result.json"
     d = cfg.get("discovery") or {}
-    cmd = [str(Path(cfg.get("claude_bin", "claude")).expanduser()), "-p",
+    cmd = [claude_bin(cfg), "-p",
            f"/job-discovery {out} {ctx}",
            "--output-format", "json", "--permission-mode", "acceptEdits",
            "--allowedTools", *TOOLS, "--add-dir", str(run_dir)]

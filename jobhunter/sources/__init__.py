@@ -29,6 +29,9 @@ SOURCES: Dict[str, tuple] = {
 def all_sources(cfg: dict) -> Dict[str, tuple]:
     """Job boards enabled in config "sources" + every company career board in config "companies"."""
     out = {name: SOURCES[name] for name in cfg.get("sources", []) if name in SOURCES}
+    terms = (cfg.get("preferences") or {}).get("search_terms")
+    if terms:  # server-side search terms for Workday / Oracle-style boards
+        ats.SEARCH_TERMS[:] = terms
     for c in cfg.get("companies", []):
         if c.get("enabled", True):
             out[f"{c['name']} ({c['ats']})"] = ats.make_source(c)
