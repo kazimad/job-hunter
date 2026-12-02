@@ -5,6 +5,8 @@ Each company is one entry in config.json → "companies":
   {"name": "Ciklum", "ats": "oracle", "host": "ialmme.fa.ocs.oraclecloud.com", "site": "CX_1001",
    "public": "https://explore-jobs.ciklum.com/en/sites/ciklum-career"}
   {"name": "Jabra", "ats": "workday", "host": "gn.wd3.myworkdayjobs.com", "tenant": "gn", "site": "jabraCareers"}
+  Workday boards of global companies can be narrowed with "facets" (Workday appliedFacets), e.g.
+  {"name": "Accenture", ..., "facets": {"locationCountry": ["<country id>"]}}
 
 All of these are public, documented-or-widely-used job feeds that the companies' own career pages read from.
 make_source(company) -> (list_jobs, fetch_details)
@@ -249,7 +251,8 @@ def _workday(c: dict):
     def list_jobs() -> List[Job]:
         out = {}
         for term in c.get("search", SEARCH_TERMS):
-            d = get_json(f"{base}/jobs", method="POST", body={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": term})
+            d = get_json(f"{base}/jobs", method="POST",
+                         body={"appliedFacets": c.get("facets", {}), "limit": 20, "offset": 0, "searchText": term})
             for j in d.get("jobPostings") or []:
                 path = j.get("externalPath", "")
                 out[path] = _job(c, "workday", path.rsplit("/", 1)[-1], title=j.get("title", ""),
