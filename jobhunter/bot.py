@@ -188,18 +188,40 @@ def start_job(name: str) -> None:
         return _reply(f"⏳ Уже идёт: <code>{e(', '.join(running))}</code>. Дождись отчёта и повтори.")
     LOGS.mkdir(parents=True, exist_ok=True)
     out = LOGS / f"bot-{name}.log"
-    _reply(f"▶️ Запустил <code>./jh {e(' '.join(args))}</code>. " +
-           ("Отчёт придёт сюда, когда закончится." if reports else "Напишу, когда закончится."))
+    cmd = e(" ".join(args))
+    # one message per command: the ack below is edited when the command ends; a report comes separately
+    # only when ./jh has something important to say (config telegram.level)
+    try:
+        ack = telegram.api("sendMessage", {"chat_id": telegram.chat_id(), "parse_mode": "HTML",
+                                           "text": f"▶️ <code>./jh {cmd}</code> идёт…"})["message_id"]
+    except Exception as ex:
+        log.warning("ack: %s", ex)
+        ack = None
+
+    def finish(text: str) -> None:
+        try:
+            if ack:
+                return telegram.api("editMessageText", {"chat_id": telegram.chat_id(), "message_id": ack,
+                                                        "parse_mode": "HTML", "text": text,
+                                                        "disable_web_page_preview": "true"})
+        except Exception as ex:
+            log.warning("editMessageText: %s", ex)
+        _reply(text)
 
     def wait():
         with open(out, "w", encoding="utf-8") as f:
             code = subprocess.run([str(db.ROOT / "jh"), *args], cwd=db.ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
-        if code == 0 and not reports:
+        if code != 0:
+            return finish(f"❌ <code>./jh {cmd}</code> упала (подробности отдельным сообщением)")
+        text = f"✅ <code>./jh {cmd}</code> готово"
+        if not reports:
             tail = [l for l in out.read_text(encoding="utf-8", errors="replace").splitlines()
                     if l.strip() and " INFO " not in l][-15:]
-            _reply(f"✅ <code>./jh {e(' '.join(args))}</code> готово." +
-                   (f"\n<pre>{e(chr(10).join(tail))[-3000:]}</pre>" if tail else ""))
-        # failures (exit code != 0) are reported to Telegram by ./jh itself
+            if tail:
+                text += f"\n<pre>{e(chr(10).join(tail))[-3000:]}</pre>"
+        elif "Telegram: nothing important" in out.read_text(encoding="utf-8", errors="replace"):
+            text += " — ничего важного. Подробно: /status"
+        finish(text)
 
     threading.Thread(target=wait, daemon=True).start()
 

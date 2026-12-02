@@ -106,6 +106,47 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
     return "\n".join(out)
 
 
+def telegram_level() -> str:
+    """config.json → "telegram": {"level": "important" | "all"}. important (default): only news that needs you."""
+    try:
+        return ((load_cfg().get("telegram") or {}).get("level") or "important").lower()
+    except Exception:
+        return "important"
+
+
+def important_report(title: str, f: dict = None, t: dict = None, excel_err: str = None, d: dict = None) -> str:
+    """Short report with only what needs the user: new CVs in the queue, things to do by hand, errors.
+    Empty string when there is nothing worth a message."""
+    e = html.escape
+    out = []
+    if t is not None and t["done"]:
+        out.append(f"📄 Новые CV: <b>{len(t['done'])}</b> → /queue")
+        out += [f"• <a href=\"{e(x['url'])}\">{e(x['company'])} — {e(x['title'])}</a>" for x in t["done"][:8]]
+        if len(t["done"]) > 8:
+            out.append(f"• и ещё {len(t['done']) - 8}")
+    if f is not None and f.get("needs_details"):
+        out.append(f"🌐 pracuj.pl: {f['needs_details']} вакансий ждут браузер (скажи Claude «обработай pracuj»)")
+    if d is not None and d.get("new_companies"):
+        out.append(f"🏢 Поиск предложил новых компаний: {d['new_companies']} → /companies")
+    errs = []
+    if f is not None:
+        errs += f.get("error_details", [])
+    if d is not None:
+        errs += d.get("error_details", [])
+    if t is not None:
+        errs += [f"CV {x['company']} — {x['title']}: {x['reason'] or 'без деталей'}" for x in t.get("failed", [])]
+        if t.get("limit"):
+            errs.append(f"упёрлись в лимит подписки Claude ({t['limit']}), остальные CV в следующий запуск")
+    if excel_err:
+        errs.append(excel_err)
+    if errs:
+        out.append("⚠️ Нужно посмотреть:")
+        out += [f"   – {e(x)}" for x in errs[:8]]
+    if not out:
+        return ""
+    return "\n".join([f"<b>{e(title)}</b>"] + out)
+
+
 def refresh_docs(cfg: dict) -> int:
     """Rewrite the two Desktop documents; returns the number of items needing attention."""
     reasons.write(cfg)
@@ -115,7 +156,11 @@ def refresh_docs(cfg: dict) -> int:
 def announce(title: str, f: dict = None, t: dict = None, excel_err: str = None, d: dict = None) -> None:
     subtitle, text = report(f=f, t=t, excel_err=excel_err, d=d)
     notify(title, text, subtitle)
-    err = telegram.send(telegram_report(title, f, t, excel_err, d))
+    msg = telegram_report(title, f, t, excel_err, d) if telegram_level() == "all" else important_report(title, f, t, excel_err, d)
+    if not msg:
+        log.info("Telegram: nothing important, no message")
+        return
+    err = telegram.send(msg)
     if err:
         log.warning(err)
 
@@ -156,7 +201,7 @@ def mail_cmd(cfg: dict, daily: bool) -> int:
         telegram.send("\n".join(msg))
         notify("Job Hunter — ответ работодателя", f"{p['company']}: {p['summary']}"[:200],
                "ОФФЕР" if p["category"] == "offer" else "Есть продолжение")
-    if st["positive"] or st["negative"]:
+    if (st["positive"] or st["negative"]) and telegram_level() == "all":
         summary = f"📧 Почта: ответов по вакансиям {st['relevant']} — позитивных {len(st['positive'])}, отказов {st['negative']}. Результаты внесены в Excel." + (f" В архив: {st.get('archived', 0)}." if st.get("archived") else "")
         if excel_err:
             summary += f"\n⚠️ {e(excel_err)}"
@@ -255,7 +300,8 @@ def main(argv=None) -> int:
                 msg += "\nНиже цели (не хватает честных совпадений): " + html.escape(", ".join(st["below"]))
             if st.get("limit"):
                 msg += f"\n⛽ Упёрлись в лимит Claude, осталось: {st['left']}"
-            telegram.send(msg)
+            if st.get("limit") or telegram_level() == "all":
+                telegram.send(msg)
         elif a.cmd == "recheck":
             print(recheck(cfg))
             refresh_docs(cfg)
@@ -269,7 +315,10 @@ def main(argv=None) -> int:
             from .bot import run as bot_run
             return bot_run()
         elif a.cmd == "test-notify":
-            announce("Job Hunter — тест уведомлений", f={"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0})
+            f0 = {"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0}
+            subtitle, text = report(f=f0)
+            notify("Job Hunter — тест уведомлений", text, subtitle)
+            telegram.send(telegram_report("Job Hunter — тест уведомлений", f=f0))
             print("Telegram:", "подключён" if telegram.enabled() else "не настроен (./jh telegram)")
         elif a.cmd == "review":
             serve(cfg)

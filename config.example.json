@@ -49,6 +49,10 @@
     "hours_per_year": 2016,
     "uop_to_b2b": 1.0
   },
+  "telegram": {
+    "level": "important",
+    "_note": "important: Telegram gets only new CVs in the queue, employer replies with a next step, things to do by hand and errors; all: the full report after every run"
+  },
   "bot": {
     "queue_limit": 10,
     "max_age_hours": 12,
