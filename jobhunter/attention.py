@@ -85,10 +85,23 @@ def collect(cfg: dict) -> Dict[str, List[str]]:
         if prev:
             sec[keys[6]].append(line(row, job, prev))
 
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+    # the same vacancy may be stored twice (another source, legacy sheet import): already applied → nothing to decide
+    applied_urls, applied_roles = set(), set()
+    for r in con.execute("SELECT url, company, title FROM jobs WHERE status='applied'"):
+        if r["url"]:
+            applied_urls.add(r["url"].rstrip("/").removesuffix("/apply"))
+        applied_roles.add((norm(r["company"]), norm(r["title"])))
+
     for row in con.execute("SELECT * FROM jobs WHERE status='rejected' AND updated_at >= ?", (recent,)):
         reason = row["reason"] or ""
         if reason.startswith("CV already made earlier"):
             job = db.job_from_row(row)
+            if ((job.url or "").rstrip("/").removesuffix("/apply") in applied_urls
+                    or (norm(job.company), norm(job.title)) in applied_roles):
+                continue
             sec[keys[6]].append(line(row, job, reason.replace("CV already made earlier: ", "CV уже есть: ")))
     from .discovery import load_suggestions
     for i, c in enumerate(load_suggestions(), 1):
