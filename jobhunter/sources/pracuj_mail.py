@@ -46,6 +46,42 @@ def salary_ranges(text: str) -> List[dict]:
     return out
 
 
+# salary as written on the offer page: the header ("10 000–14 000 zł brutto / mies.", "120–150 zł netto (+ VAT) / godz.")
+# and free text in the description ("Salary range: B2B: 7000 - 7500 Euro/month - netto", "$40-50/h")
+PAGE_SALARY_RX = re.compile(
+    r"(?<![\d.,])(\d{1,3}(?:[ ]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:k\b)?\s*(?:[-–]\s*(\d{1,3}(?:[ ]\d{3})+|\d+)(?:[.,]\d+)?)?\s*"
+    r"(zł|pln|euro|eur|€|usd|\$)\s*(netto|brutto|net|gross)?\s*(?:\(\s*\+\s*vat\s*\))?\s*"
+    r"(?:/|per|a)\s*(godz|h\b|hour|mies|month|mth|m-c|rok|year|dzie|day)", re.I)
+CURRENCIES = {"zł": "PLN", "pln": "PLN", "euro": "EUR", "eur": "EUR", "€": "EUR", "usd": "USD", "$": "USD"}
+SIMILAR_OFFERS = ("Sprawdź podobne oferty", "Podobne oferty", "Similar offers", "Check similar offers")
+
+
+def page_salary(text: str) -> tuple:
+    """Salary ranges written on the offer page → ("snippet; snippet", [range, ...]). Other companies' offers in the
+    «Sprawdź podobne oferty» block are cut off first, so their salaries never count."""
+    for stop in SIMILAR_OFFERS:
+        k = text.find(stop)
+        if k > 0:
+            text = text[:k]
+    text = text.replace("\xa0", " ")
+    snippets, out = [], []
+    for m in PAGE_SALARY_RX.finditer(text):
+        num = lambda v: float(v.replace(" ", "")) if v else None
+        word = (m.group(4) or "").lower()
+        around = text[max(0, m.start() - 60): m.end() + 25].lower()
+        if word in ("netto", "net") or "b2b" in around or "netto" in around:
+            kind = "b2b"
+        elif word in ("brutto", "gross") or "brutto" in around or "umowa o pracę" in around:
+            kind = "uop"
+        else:
+            kind = ""
+        r = make_range(num(m.group(1)), num(m.group(2)), CURRENCIES[m.group(3).lower()], m.group(5), kind)
+        if r and r not in out:
+            out.append(r)
+            snippets.append(" ".join(m.group(0).split()))
+    return "; ".join(snippets), out
+
+
 def parse_email(raw_html: str) -> List[Job]:
     """Offer cards of one recommendation email. A card = the anchors titled "link do oferty" between this offer's
     first link and the next offer's: [title, salary (optional), company] followed by <span>city</span>."""
@@ -152,10 +188,11 @@ def apply_page_text(job: Job, text: str) -> Job:
         keep.append(line)
     job.workplace = "remote" if "remote" in modes else (modes[0] if modes else "")
     text = "\n".join(keep)
-    sal = re.search(r"\d[\d\s,]*(?:\s*[–-]\s*\d[\d\s,]*)?\s*zł\s*\n?\s*(?:netto|brutto)?[^\n]*", text)
-    if sal and not job.salary_ranges:
-        job.salary = " ".join(sal.group(0).split())
-        job.salary_ranges = salary_ranges(job.salary)
+    # the page's salary wins over the one from the recommendation email: the email may show a different contract
+    # (e.g. 10–14k zł brutto in the email, «B2B: 7000 - 7500 Euro/month» on the page)
+    sal_text, sal_ranges = page_salary(text)
+    if sal_ranges:
+        job.salary, job.salary_ranges = sal_text, sal_ranges
     lvl = re.search(r"\n[^\n(]*(?:specjalist|specialist|ekspert|expert|kierownik|manager|asystent|assistant|praktykant|"
                     r"trainee|intern)[^\n(]*\((junior|mid / regular|senior|expert|lead|manager|team manager)[^)]*\)", low)
     if lvl:
