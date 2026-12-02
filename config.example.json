@@ -18,9 +18,9 @@
   "discovery": {
     "enabled": true,
     "timeout_sec": 900,
-    "max_searches": 15,
+    "max_searches": 25,
     "max_fetches": 25,
-    "max_turns": 45,
+    "max_turns": 60,
     "max_vacancies": 20,
     "max_age_days": 30
   },

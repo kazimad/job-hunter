@@ -79,7 +79,7 @@ def _context(cfg: dict, run_dir: Path) -> Path:
     ctx = {
         "today": date.today().isoformat(),
         "time_budget_min": max(1, int(d.get("timeout_sec", 900)) // 60 - 3),
-        "max_searches": int(d.get("max_searches", 15)),
+        "max_searches": int(d.get("max_searches", 25)),
         "max_fetches": int(d.get("max_fetches", 25)),
         "max_vacancies": int(d.get("max_vacancies", 20)),
         "vacancies_dir": str(run_dir / "vacancies"),
@@ -104,7 +104,7 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
     (run_dir / "vacancies").mkdir(exist_ok=True)
     d = cfg.get("discovery") or {}
     cmd = claude_cmd(cfg, "discovery", f"/job-discovery {out} {ctx}") + [
-        "--permission-mode", "acceptEdits", "--max-turns", str(int(d.get("max_turns", 45))),
+        "--permission-mode", "acceptEdits", "--max-turns", str(int(d.get("max_turns", 60))),
         "--allowedTools", *TOOLS, "--add-dir", str(run_dir)]
     log.info("Discovery: searching the web for up to %d min", int(d.get("timeout_sec", 900)) // 60)
     try:
