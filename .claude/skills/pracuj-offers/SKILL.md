@@ -22,7 +22,8 @@ challenge or CAPTCHA, stop and ask the user to open that page once in the browse
 
 ## Apply (only after the user's "отправляй" for the queue)
 
-For each `cv_ready` vacancy with a key starting `pracuj:`:
+Sending is orchestrated by the apply-queue skill (a worker per vacancy as soon as its CV is ready, in parallel).
+These are the pracuj-specific steps for a worker handling a `cv_ready` vacancy with a key starting `pracuj:`:
 - Open its URL. The user must already be signed in to pracuj.pl in the browser pane; if the page asks to log in,
   stop and ask them to sign in there (never type a password).
 - Click «Aplikuj» / «Aplikuj szybko». Often pracuj.pl then says the employer wants its own form

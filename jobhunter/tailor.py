@@ -103,6 +103,19 @@ def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s)[:120]
 
 
+def _free_folder(dest: Path) -> Path:
+    """A new vacancy never builds into a folder that already holds documents: two vacancies of one company
+    (e.g. "B2Bnetwork - Android") would otherwise overwrite each other's CV. Adds " (2)", " (3)", ..."""
+    def busy(p: Path) -> bool:
+        return p.is_dir() and any(f.suffix in (".docx", ".pdf") for f in p.iterdir())
+    if not busy(dest):
+        return dest
+    n = 2
+    while busy(dest.with_name(f"{dest.name} ({n})")):
+        n += 1
+    return dest.with_name(f"{dest.name} ({n})")
+
+
 def cover_letter_company(folder: Path) -> str:
     """Company named in the cover letter ("Hiring Team, <company>"), or ''."""
     import html as _html
@@ -293,6 +306,8 @@ def _tailor_session(job: Job, cfg: dict, folder: str, ats_min: float) -> Tuple[s
     dest = Path(folder) if folder else Path(info.get("folder") or "").expanduser()
     if not folder and (not info.get("folder") or out_dir.resolve() not in dest.resolve().parents):
         dest = out_dir / _safe_name(f"{job.company} - {job.title}")[:60]
+    if not folder:
+        dest = _free_folder(dest)
     session = r["session"]
 
     def fix(problem: str) -> bool:

@@ -1,0 +1,50 @@
+---
+name: apply-queue
+description: Send Job Hunter applications for vacancies whose CV is ready (status cv_ready), in parallel browser workers, starting each one as soon as its CV is done. Use when the user approves sending ("отправляй", "отправь очередь", "откликнись на …") in an interactive session. Never from unattended runs.
+---
+
+# Apply queue (interactive)
+
+The user's message in this session is the approval: one "отправляй" covers every vacancy in the batch they named
+(or the whole `cv_ready` queue). Don't list the queue back and ask again.
+
+## Don't wait for the whole batch
+
+When CVs are still being generated (`./jh tailor` or a tailoring run in the background), do not wait for it to finish.
+A vacancy is ready to send the moment its row has `status = 'cv_ready'` and its `cv_info.cv_pdf` exists.
+- Start a worker for each ready vacancy right away; while tailoring runs, check the DB again every time a worker
+  finishes (or on the tailoring task's output) and start workers for newly ready rows.
+- Keep at most 4 workers running at once (one browser, rate limits on job boards). Never start two workers for the
+  same key, and keep a list of keys already handed out.
+
+## One worker per vacancy
+
+Each worker is a subagent (Agent tool, general-purpose) with a complete brief: key, apply URL, company, title,
+CV PDF path (and cover letter PDF), the answers from `config.json → application_defaults`, the rate to enter, and the
+rules below. Workers run in the background; the main session collects their reports.
+
+Worker rules:
+- Browser: the user's Chrome (Claude in Chrome tools, `mcp__claude-in-chrome__*`), where they are signed in.
+  Open a NEW tab of its own (`tabs_create_mcp`) and act only in that tab; close it at the end. Never touch other tabs.
+- Before filling anything, read the vacancy page: if it requires hybrid / office days / relocation, or the vacancy
+  is closed, stop at once and report `skipped: <reason>` — no application.
+- Rate field: by default follow `application_defaults._rate_rule`. If the user set a rate for this batch
+  (e.g. "укажи их верх вилки"), use that: the top of the vacancy's B2B hourly range (monthly = hourly x 168).
+- Contract: B2B only. Consents: required + future recruitments; never marketing or sharing with partners.
+- Upload: Chrome extension `file_upload` with the absolute CV path; the built-in browser can upload only from
+  `data/upload/` (copy there, delete afterwards).
+- Never type passwords, never create accounts, never solve captchas: stop and report `held: <reason>` instead.
+  Same for a screening question with no truthful answer in application_defaults / the CV.
+- Submit only once the form is complete; success = the board's confirmation page or message.
+- Report one line: `sent | held | skipped` + key + what was entered in the rate field + reason when not sent.
+
+## After each worker
+
+Main session marks the result right away (project venv):
+```
+.venv/bin/python -c "from jobhunter import db; db.set_status(db.connect(), KEY, 'applied', 'sent via <board>, rate <N> PLN/h')"
+```
+`held` stays `cv_ready` (tell the user what is needed); `skipped` → `rejected` with the reason.
+When the batch is done run `./jh excel` once and report: sent / held (with what the user must do) / skipped.
+
+pracuj.pl vacancies follow the same flow, with the pracuj-specific steps in the pracuj-offers skill.
