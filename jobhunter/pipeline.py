@@ -238,6 +238,13 @@ def tailor_matched(cfg: dict, limit: int = 0, key: str = "") -> dict:
         if already_applied(cfg, job):
             db.set_status(con, job.key, "rejected", already_applied(cfg, job))
             continue
+        # re-check the filters right before tailoring: a vacancy found to be hybrid / office / below rate
+        # since it was matched is dropped here, with no CV and no further work on it
+        reason = full_check(job, cfg)
+        if reason:
+            db.set_status(con, job.key, "rejected", reason)
+            log.info("Skipped before tailoring: %s | %s: %s", job.title, job.company, reason)
+            continue
         log.info("Tailoring CV: %s | %s", job.title, job.company)
         status, info = tailor(job, cfg)
         if status == "cv_error" and LIMIT_RX.search(str(info.get("reason", ""))):

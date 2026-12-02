@@ -40,6 +40,18 @@ def list_jobs() -> List[Job]:
     return list(jobs.values())
 
 
+def _work_mode(h: str) -> str:
+    """Work mode from the job page's info block (EN / UA / RU labels): hybrid | office | remote | ''."""
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))
+    if re.search(r"\bHybrid Remote\b|Гібридн\w* формат|Гибридн\w* формат", t):
+        return "hybrid"
+    if re.search(r"\bOffice Work\b|Робота в офісі|Работа в офисе", t):
+        return "office"
+    if re.search(r"\bFull Remote\b|Тільки віддалено|Только удаленно", t):
+        return "remote"
+    return ""
+
+
 def fetch_details(job: Job) -> Job:
     h = get_text(job.url)
     d = jsonld_jobposting(h)
@@ -48,7 +60,9 @@ def fetch_details(job: Job) -> Job:
         org = d.get("hiringOrganization") or {}
         job.company = (org.get("name") if isinstance(org, dict) else "") or job.company
         job.description = html_to_text(d.get("description"))
-        job.workplace = "remote" if d.get("jobLocationType") == "TELECOMMUTE" else (job.workplace or "")
+        # the list is filtered to full remote, but djinni still shows hybrid / office jobs there:
+        # trust the page's own work-mode label ("Hybrid Remote", "Office Work") over the list filter
+        job.workplace = "remote" if d.get("jobLocationType") == "TELECOMMUTE" else (_work_mode(h) or job.workplace or "")
         req = d.get("applicantLocationRequirements")
         if isinstance(req, dict):
             req = [req]
