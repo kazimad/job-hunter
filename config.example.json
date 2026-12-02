@@ -13,7 +13,7 @@
   "required_language_blocklist": {},
   "max_cv_per_run": 15,
   "max_per_company": 2,
-  "ats_min_coverage": 90,
+  "ats_min_coverage": 80,
   "ats_max_attempts": 3,
   "discovery": {
     "enabled": true,

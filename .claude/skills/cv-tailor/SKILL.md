@@ -127,8 +127,9 @@ manager name appears in the vacancy, greet them by name.
   domain-adjacent experience.
 - NOT OK: inventing employers, changing dates, titles' seniority, degrees, certifications, licences, language levels,
   team/budget sizes far beyond reality, regulated qualifications (e.g. nursing registration, CPA, driving/forklift
-  licence, security clearance), or tools/technologies that did not exist at that time. If a keyword cannot be defended
-  in an interview, leave it out and report it as missing.
+  licence, security clearance), or tools/technologies that did not exist at that time. Never add a technology, tool,
+  platform or specialty that is not in the base CV — it goes to "missing", even if ATS coverage drops. If a keyword
+  cannot be defended in an interview, leave it out and report it as missing.
 
 **ATS rules**:
 - Single column, standard headings, no tables/images/icons — the script guarantees this layout.

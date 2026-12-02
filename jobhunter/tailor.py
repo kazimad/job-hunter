@@ -82,8 +82,8 @@ This runs unattended from an automated job pipeline, so:
   ./content.json in the current directory, then stop.
 - {folder_rule}
 - ATS target: at least {ats_min}% of your "keywords" list must appear in the CV text (summary, skills, experience).
-  Stay within the skill's embellishment rules: a keyword that the candidate could not defend in an interview
-  (a specialty, tool or credential they never had) stays out — then report it in "missing".
+  Stay within the skill's embellishment rules: never add a technology, tool, platform or specialty that is not
+  already in the base CV — such a keyword stays out and is reported in "missing", even if coverage stays below target.
 Your very last line must be exactly one line in this form (valid JSON, absolute paths):
 RESULT_JSON: {{"status": "ok" | "skipped" | "error", "reason": "<short, when not ok>", "folder": "<output folder for this vacancy>", "title": "<file_title used>", "missing": ["<keywords left out on purpose>"], "missing_reason": "<why they were left out, one sentence>", "embellishments": "<one sentence>"}}
 """
