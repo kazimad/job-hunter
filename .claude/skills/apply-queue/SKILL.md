@@ -30,6 +30,9 @@ Worker rules:
   is closed, stop at once and report `skipped: <reason>` — no application.
 - Rate field: by default follow `application_defaults._rate_rule`. If the user set a rate for this batch
   (e.g. "укажи их верх вилки"), use that: the top of the vacancy's B2B hourly range (monthly = hourly x 168).
+- Questions like "biggest challenge", "hardest problem you solved", "what are you most proud of", "key achievement":
+  answer with `application_defaults.biggest_challenge_or_proudest` (shorten or translate to fit; keep the facts).
+  Put its text into every worker's brief.
 - Contract: B2B only. Consents: required + future recruitments; never marketing or sharing with partners.
 - Upload: Chrome extension `file_upload` with the absolute CV path; the built-in browser can upload only from
   `data/upload/` (copy there, delete afterwards).
