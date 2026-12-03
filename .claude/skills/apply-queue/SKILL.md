@@ -33,6 +33,7 @@ Worker rules:
 - Questions like "biggest challenge", "hardest problem you solved", "what are you most proud of", "key achievement":
   answer with `application_defaults.biggest_challenge_or_proudest` (shorten or translate to fit; keep the facts).
   Put its text into every worker's brief.
+- "Share your apps / portfolio / Google Play links": `application_defaults.app_links` (also in every brief).
 - Contract: B2B only. Consents: required + future recruitments; never marketing or sharing with partners.
 - Upload: Chrome extension `file_upload` with the absolute CV path; the built-in browser can upload only from
   `data/upload/` (copy there, delete afterwards).
