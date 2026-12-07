@@ -32,8 +32,8 @@ def skill_dir(cfg: dict) -> Path:
     return GENERIC_SKILL_DIR if skill_name(cfg) == "cv-tailor" else SKILL_DIR
 
 
-def candidate_json(cfg: dict, out_dir: Path) -> dict:
-    """./candidate.json for the cv-tailor skill."""
+def candidate_json(cfg: dict, out_dir: Path, job=None) -> dict:
+    """./candidate.json for the cv-tailor skill; expected_rate is the rate to ask for this vacancy (salary.ask_rate)."""
     c = cfg.get("candidate") or {}
     p = cfg.get("preferences") or {}
     tpl = PROFILE_DIR / "template.docx"
@@ -43,12 +43,22 @@ def candidate_json(cfg: dict, out_dir: Path) -> dict:
         "nationality": c.get("nationality", ""), "work_authorization": c.get("work_authorization", ""),
         "languages": c.get("languages", []), "target_roles": c.get("target_roles", []),
         "years_experience": c.get("years_experience", ""), "contract": p.get("contract", ""),
-        "work_mode": p.get("work_mode", "any"), "expected_rate": p.get("expected_rate", ""),
+        "work_mode": p.get("work_mode", "any"), "expected_rate": _expected_rate(cfg, job) or p.get("expected_rate", ""),
         "availability": p.get("availability", ""), "cv_language": c.get("cv_language", "en"),
         "base_cv_json": str(PROFILE_DIR / "base_cv.json"),
         "template_docx": str(tpl) if tpl.exists() else "",
         "output_dir": str(out_dir), "file_suffix": (c.get("name") or "").upper(),
     }
+
+
+def _expected_rate(cfg: dict, job) -> str:
+    from .salary import ask_rate, user_unit
+    if job is None or user_unit(cfg) != ("PLN", "hour"):
+        return ""
+    rate, _ = ask_rate(job, cfg)
+    if not rate:
+        return ""
+    return f"{rate} PLN/h net B2B ({rate * 168:,} PLN/month)".replace(",", " ")
 
 
 def _work_mode_rules(cfg: dict) -> str:
@@ -272,7 +282,7 @@ def _tailor_session(job: Job, cfg: dict, folder: str, ats_min: float) -> Tuple[s
     (run_dir / "vacancy.txt").write_text(vjob.as_vacancy_text(), encoding="utf-8")
     generic = skill_name(cfg) == "cv-tailor"
     if generic:
-        (run_dir / "candidate.json").write_text(json.dumps(candidate_json(cfg, out_dir), ensure_ascii=False, indent=2),
+        (run_dir / "candidate.json").write_text(json.dumps(candidate_json(cfg, out_dir, job), ensure_ascii=False, indent=2),
                                                 encoding="utf-8")
     extra_dirs = [str(PROFILE_DIR)] if generic else [str(BASE_CV_DIR)] if BASE_CV_DIR.exists() else []
     extra = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED_TOOLS,

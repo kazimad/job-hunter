@@ -242,16 +242,14 @@ def check(job, cfg: dict) -> str:
     """'' if the vacancy can pay the desired rate (or salary is unknown), else a rejection reason."""
     want = cfg.get("desired_rate") or {}
     rmin = min_rate(cfg)
-    if not rmin:
-        return ""
     ranges = list(job.salary_ranges or [])
     if not ranges:
         ranges = parse_text(job.salary) or parse_text(job.description[:8000], require_keyword=True)
         job.salary_ranges = ranges
     best = best_rate(ranges, cfg)
     job.rate_pln_h = describe(best)
-    if best is None:
-        return ""  # salary not disclosed: keep, recruiters often pay more than they publish
+    if best is None or not rmin:
+        return ""  # no minimum set, or salary not disclosed: keep, recruiters often pay more than they publish
     tolerance = float(want.get("tolerance_pct", 0) or 0) / 100
     if best[1] < rmin * (1 - tolerance):
         return f"salary: up to {fmt_user(best[1], cfg)} < {fmt_user(rmin * (1 - tolerance), cfg)}"
@@ -270,3 +268,44 @@ def priority(job, cfg: dict) -> tuple:
     top = top_rate(job)
     group = 0 if top and top >= rmin else 1 if not top else 2
     return (group, -top)
+
+
+# ---------------- the rate to ask for in an application ----------------
+ASK_BY_LEVEL = {"mid": 0, "senior": 0, "lead": 0}  # PLN/h B2B when the vacancy states no range; set yours in config desired_rate.ask_by_level
+_LEAD = r"(?<![a-z])(lead|tech lead|team lead|staff|principal|architect)(?![a-z])"
+_SENIOR = r"(?<![a-z])(senior|sr\.?)(?![a-z])"
+_MID = r"(?<![a-z])(mid|middle|regular|medior|intermediate)(?![a-z])"
+
+
+def job_level(job) -> str:
+    """'lead' | 'senior' | 'mid' | '' from the title, then from the description (stated level, required years)."""
+    title = (job.title or "").lower()
+    for level, rx in (("lead", _LEAD), ("senior", _SENIOR), ("mid", _MID)):
+        if re.search(rx, title):
+            return level
+    text = (job.description or "")[:8000].lower()
+    if re.search(r"(?<![a-z])(tech lead|team lead|lead (a|the) team|leading (a|the) team|staff engineer|principal engineer)(?![a-z])", text):
+        return "lead"
+    years = [int(y) for y in re.findall(r"(\d{1,2})\s*\+?\s*(?:-\s*\d+\s*)?(?:years|yrs|lat)", text) if 0 < int(y) < 20]
+    if years:
+        y = min(years)
+        return "lead" if y >= 8 else "senior" if y >= 5 else "mid" if y >= 2 else ""
+    if re.search(_SENIOR, text):
+        return "senior"
+    if re.search(_MID, text):
+        return "mid"
+    return ""
+
+
+def ask_rate(job, cfg: dict) -> tuple:
+    """(PLN/h B2B to ask for, why). Always the top of the vacancy's range; with no range, by level:
+    config desired_rate.ask_by_level. Unclear level -> senior."""
+    top = top_rate(job)
+    if not top and (job.salary or job.description):
+        check(job, {**cfg, "desired_rate": {}})  # fills job.rate_pln_h from the salary text
+        top = top_rate(job)
+    if top:
+        return round(top), "top of the vacancy's range"
+    table = {**ASK_BY_LEVEL, **((cfg.get("desired_rate") or {}).get("ask_by_level") or {})}
+    level = job_level(job)
+    return table[level or "senior"], f"no range; level: {level or 'unclear, taken as senior'}"

@@ -74,7 +74,8 @@ def quick_check(job: Job, cfg: dict) -> str:
     if bad:
         return f"title contains '{bad}'"
     allowed = [s.lower() for s in cfg.get("seniority_allowed", [])]
-    if job.seniority and allowed:
+    # a level stated in the title wins: SmartRecruiters tags "Senior ..." roles as "associate" / "entry level"
+    if job.seniority and allowed and not _has_any(title, allowed):
         # levels like "strong middle", "senior, lead": OK when any allowed word appears in any level
         levels = [s.strip() for s in job.seniority.lower().split(",") if s.strip()]
         if levels and not any(_has_any(l, allowed) for l in levels):

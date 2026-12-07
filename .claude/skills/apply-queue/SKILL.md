@@ -28,8 +28,9 @@ Worker rules:
   Open a NEW tab of its own (`tabs_create_mcp`) and act only in that tab; close it at the end. Never touch other tabs.
 - Before filling anything, read the vacancy page: if it requires hybrid / office days / relocation, or the vacancy
   is closed, stop at once and report `skipped: <reason>` — no application.
-- Rate field: by default follow `application_defaults._rate_rule`. If the user set a rate for this batch
-  (e.g. "укажи их верх вилки"), use that: the top of the vacancy's B2B hourly range (monthly = hourly x 168).
+- Rate field: follow `application_defaults._rate_rule`: always the top of the vacancy's range; with no range, by
+  level (config desired_rate.ask_by_level). Put the number from `./jh list cv_ready` (`ask: N PLN/h`)
+  into each brief. If the user set a rate for this batch, use that instead.
 - Questions like "biggest challenge", "hardest problem you solved", "what are you most proud of", "key achievement":
   answer with `application_defaults.biggest_challenge_or_proudest` (shorten or translate to fit; keep the facts).
   Put its text into every worker's brief.

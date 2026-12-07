@@ -331,8 +331,11 @@ def main(argv=None) -> int:
                 print(json.dumps(pracuj_mail.pending(db.connect()), ensure_ascii=False, indent=1))
         elif a.cmd == "list":
             con = db.connect()
+            from .salary import ask_rate
             for row in db.by_status(con, a.status):
-                print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}")
+                rate, why = ask_rate(db.job_from_row(row), cfg)
+                print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}"
+                      f"\n    ask: {rate} PLN/h B2B ({why})")
     except Exception as e:
         log.error("FAILED: %s\n%s", e, traceback.format_exc())
         notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")

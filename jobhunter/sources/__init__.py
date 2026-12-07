@@ -3,13 +3,15 @@ from __future__ import annotations
 from typing import Dict
 
 from . import ats, pracuj_mail
-from . import (bulldogjob, dataart, djinni, globallogic, intellias, justjoin, nofluffjobs, remoteok, remotive,
+from . import (bolt, bulldogjob, dataart, djinni, globallogic, intellias, justjoin, nofluffjobs, remoteok, remotive,
                solidjobs, weworkremotely)
 
 # name -> (list_jobs, fetch_details)
 # pracuj.pl and theprotocol.it are not parsed: both sit behind a Cloudflare bot challenge,
 # and the project does not try to get around bot protection. pracuj.pl offers come from its recommendation
 # emails instead ("pracuj_mail"); their pages are opened later in the built-in browser. Same for SoftServe (Imperva/Incapsula).
+# Revolut (revolut.com/careers) and Uber (jobs.uber.com, incl. its /api/jobs/search/ JSON) are not here either:
+# both answer plain HTTP clients with a Cloudflare managed challenge (cf-mitigated: challenge).
 # Ciklum is not here: jobs.ciklum.com has had no new vacancies since Dec 2024.
 SOURCES: Dict[str, tuple] = {
     "justjoin": (justjoin.list_jobs, justjoin.fetch_details),
@@ -25,6 +27,7 @@ SOURCES: Dict[str, tuple] = {
     "globallogic": (globallogic.list_jobs, globallogic.fetch_details),
     "intellias": (intellias.list_jobs, intellias.fetch_details),
     "dataart": (dataart.list_jobs, dataart.fetch_details),
+    "bolt": (bolt.list_jobs, bolt.fetch_details),
 }
 
 
