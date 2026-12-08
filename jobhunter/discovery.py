@@ -33,7 +33,8 @@ BOARD_DOMAINS = {
     "globallogic": "globallogic.com", "intellias": "career.intellias.com", "dataart": "dataart.team",
     "indeed_mail": "indeed.com", "glassdoor_mail": "glassdoor.com",
 }
-TOOLS = ["Skill", "WebSearch", "WebFetch", "Read", "Write", "Grep", "Bash(date:*)"]
+# Some Claude Code builds have no WebFetch tool and read pages through the web-fetch subagent instead: allow both.
+TOOLS = ["Skill", "WebSearch", "WebFetch", "Agent", "Read", "Write", "Grep", "Bash(date:*)"]
 
 
 def _profile(cfg: dict) -> dict:
@@ -62,6 +63,7 @@ def _profile(cfg: dict) -> dict:
         "country": cand.get("country") or ("" if cand else "Poland"),
         "city": cand.get("city") or ("" if cand else "Warsaw"),
         "languages": langs,
+        "work_authorization": cand.get("work_authorization") or ad.get("work_authorization", ""),
         "work_mode": work_mode,
         "contract": pref.get("contract") or ad.get("contract", ""),
         "min_rate": min_rate,
@@ -77,11 +79,15 @@ def _context(cfg: dict, run_dir: Path) -> Path:
     d = cfg.get("discovery") or {}
     known = sorted({c["name"] for c in cfg.get("companies", [])} | {s["name"] for s in load_suggestions()})
     prof = _profile(cfg)
+    budget = max(1, int(d.get("timeout_sec", 900)) // 60 - 3)
+    now = datetime.now()
     ctx = {
         "today": date.today().isoformat(),
-        "time_budget_min": max(1, int(d.get("timeout_sec", 900)) // 60 - 3),
+        "time_budget_min": budget,
+        "started": now.strftime("%Y-%m-%d %H:%M"),
+        "deadline": (now + timedelta(minutes=budget)).strftime("%Y-%m-%d %H:%M"),
         "max_searches": int(d.get("max_searches", 25)),
-        "max_fetches": int(d.get("max_fetches", 25)),
+        "max_fetches": int(d.get("max_fetches", 60)),
         "max_vacancies": int(d.get("max_vacancies", 20)),
         "vacancies_dir": str(run_dir / "vacancies"),
         "known_companies": known,
@@ -105,7 +111,7 @@ def _run_skill(cfg: dict) -> Tuple[dict, Path]:
     (run_dir / "vacancies").mkdir(exist_ok=True)
     d = cfg.get("discovery") or {}
     cmd = claude_cmd(cfg, "discovery", f"/job-discovery {out} {ctx}") + [
-        "--permission-mode", "acceptEdits", "--max-turns", str(int(d.get("max_turns", 60))),
+        "--permission-mode", "acceptEdits", "--max-turns", str(int(d.get("max_turns", 90))),
         "--allowedTools", *TOOLS, "--add-dir", str(run_dir)]
     log.info("Discovery: searching the web for up to %d min", int(d.get("timeout_sec", 900)) // 60)
     try:

@@ -19,8 +19,8 @@
     "enabled": true,
     "timeout_sec": 900,
     "max_searches": 25,
-    "max_fetches": 25,
-    "max_turns": 60,
+    "max_fetches": 60,
+    "max_turns": 90,
     "max_vacancies": 20,
     "max_age_days": 30
   },
