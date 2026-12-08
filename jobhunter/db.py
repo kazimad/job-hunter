@@ -3,7 +3,7 @@
 Status flow:
   new -> rejected (reason)            filtered out
   new -> matched                      passed filters, waits for CV
-  new -> needs_details                pracuj.pl: page must be opened in the built-in browser (./jh pracuj)
+  new -> needs_details                pracuj.pl / Indeed / Glassdoor: page must be opened in the built-in browser (./jh pracuj)
   matched -> cv_ready | cv_error | cv_skipped (cv-creator refused, e.g. not remote)
   cv_ready -> applied | skipped       decided by you in the review UI
 """

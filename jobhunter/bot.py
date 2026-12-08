@@ -43,7 +43,7 @@ JOBS = {
 HEAVY = "run|fetch|tailor|discover|rebuild-low|recheck"  # never two of these at once (same DB rows, same Claude quota)
 
 STATUS_RU = [("matched", "ждут CV"), ("cv_ready", "в очереди на отклик"), ("applied", "отправлено"),
-             ("skipped", "пропущено"), ("cv_error", "ошибка CV"), ("needs_details", "pracuj.pl ждут браузер"),
+             ("skipped", "пропущено"), ("cv_error", "ошибка CV"), ("needs_details", "ждут браузер (pracuj.pl, Indeed, Glassdoor)"),
              ("rejected", "отсеяно")]
 
 DEFAULT_TOOLS = ["Read", "Grep", "Glob", "Bash(./jh list:*)", "Bash(./jh companies:*)", "Bash(./jh pracuj list)",

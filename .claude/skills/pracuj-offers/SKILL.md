@@ -1,6 +1,6 @@
 ---
 name: pracuj-offers
-description: Load pracuj.pl vacancies that Job Hunter found in pracuj.pl recommendation emails and that wait in status needs_details, by opening each offer page in the built-in browser, and apply to queued pracuj.pl vacancies in that browser. Interactive sessions only. Use when the user says "обработай pracuj", "pracuj.pl вакансии", or approves sending ("отправляй") a queue that has pracuj.pl vacancies.
+description: Load pracuj.pl, Indeed and Glassdoor vacancies that Job Hunter found in those sites' emails and that wait in status needs_details, by opening each offer page in the built-in browser, and apply to queued pracuj.pl vacancies in that browser. Interactive sessions only. Use when the user says "обработай pracuj", "обработай indeed", "обработай glassdoor", "pracuj.pl вакансии", "вакансии из писем", or approves sending ("отправляй") a queue that has pracuj.pl vacancies.
 ---
 
 # pracuj.pl offers (interactive, built-in browser)
@@ -10,12 +10,16 @@ vacancies whose title / salary / company pass the filters in status `needs_detai
 the built-in browser, the way a person would open them. Never try to get around the bot check: if a page shows a
 challenge or CAPTCHA, stop and ask the user to open that page once in the browser pane themselves.
 
+Indeed (`indeed:<jk>` keys) and Glassdoor (`glassdoor:<id>` keys) work the same way: Job Hunter reads their job
+alert / match emails, and their job pages are opened here with the same commands. Indeed's page shows the work mode
+in the job header ("Remote", "Hybrid work", "Zdalnie", "Hybrydowo"); keep the page text as it is.
+
 ## Load the details
 
 1. `./jh pracuj` prints a JSON list of `{key, url, title, company}`.
 2. For each item: open `url` in the built-in browser (`navigate`), take the text with `get_page_text`
    (max_chars 20000), write it to a file in the scratchpad, then run
-   `./jh pracuj details <key> <file>`. It prints `matched` or `rejected — <reason>` and the work mode it found.
+   `./jh pracuj details <key> <file>` (any key: pracuj, indeed, glassdoor). It prints `matched` or `rejected — <reason>` and the work mode it found.
    Don't summarize or edit the page text; Job Hunter parses it.
 3. Report in one short list: matched (title | company | work mode) and how many were rejected and why.
    Matched vacancies get their CVs in the next `./jh tailor` / weekly run, or now with `./jh tailor --key <key>`.

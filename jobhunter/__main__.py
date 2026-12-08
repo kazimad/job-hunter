@@ -69,7 +69,7 @@ def telegram_report(title: str, f: dict = None, t: dict = None, excel_err: str =
     if f is not None:
         out.append(f"🔎 Просмотрено: {f['seen']}, новых: {f['new']}, подходят: <b>{f['matched']}</b>, отсеяно: {f['rejected']}")
         if f.get("needs_details"):
-            out.append(f"🌐 pracuj.pl: {f['needs_details']} вакансий ждут открытия в браузере (скажи Claude «обработай pracuj»)")
+            out.append(f"🌐 pracuj.pl / Indeed / Glassdoor: {f['needs_details']} вакансий ждут открытия в браузере (скажи Claude «обработай pracuj»)")
         if f["errors"]:
             out.append(f"⚠️ Ошибок парсинга: {f['errors']}")
             out += [f"   – {e(x)}" for x in f.get("error_details", [])]
@@ -125,7 +125,7 @@ def important_report(title: str, f: dict = None, t: dict = None, excel_err: str 
         if len(t["done"]) > 8:
             out.append(f"• и ещё {len(t['done']) - 8}")
     if f is not None and f.get("needs_details"):
-        out.append(f"🌐 pracuj.pl: {f['needs_details']} вакансий ждут браузер (скажи Claude «обработай pracuj»)")
+        out.append(f"🌐 pracuj.pl / Indeed / Glassdoor: {f['needs_details']} вакансий ждут браузер (скажи Claude «обработай pracuj»)")
     if d is not None and d.get("new_companies"):
         out.append(f"🏢 Поиск предложил новых компаний: {d['new_companies']} → /companies")
     errs = []
@@ -240,7 +240,7 @@ def main(argv=None) -> int:
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("bot", help="Listen for commands sent to your Telegram bot (launchd keeps it running)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
-    pj = sub.add_parser("pracuj", help="pracuj.pl offers waiting for the browser: list | details KEY FILE")
+    pj = sub.add_parser("pracuj", help="pracuj.pl / Indeed / Glassdoor offers waiting for the browser: list | details KEY FILE")
     pj.add_argument("action", nargs="?", default="list", choices=["list", "details"])
     pj.add_argument("key", nargs="?", default="")
     pj.add_argument("file", nargs="?", default="", help="text of the offer page, saved from the built-in browser")
@@ -323,9 +323,10 @@ def main(argv=None) -> int:
         elif a.cmd == "review":
             serve(cfg)
         elif a.cmd == "pracuj":
-            from .sources import pracuj_mail
+            from .sources import indeed_mail, pracuj_mail
             if a.action == "details":
-                print(pracuj_mail.ingest_page(cfg, a.key, Path(a.file).expanduser().read_text(encoding="utf-8")))
+                mod = indeed_mail if a.key.split(":")[0] in ("indeed", "glassdoor") else pracuj_mail
+                print(mod.ingest_page(cfg, a.key, Path(a.file).expanduser().read_text(encoding="utf-8")))
                 refresh_docs(cfg)
             else:
                 print(json.dumps(pracuj_mail.pending(db.connect()), ensure_ascii=False, indent=1))

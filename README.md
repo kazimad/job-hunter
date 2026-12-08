@@ -139,7 +139,7 @@ scripts/install_schedule.sh --uninstall  # удалить
 | `jobhunter/review.py` | локальная веб-очередь одобрения |
 | `data/jobs.sqlite` | все вакансии и их статусы (не коммитится) |
 
-Статусы: `new → rejected | needs_details (pracuj.pl, ждёт браузера) | matched → cv_ready | cv_error | cv_skipped → applied | skipped`.
+Статусы: `new → rejected | needs_details (pracuj.pl / Indeed / Glassdoor, ждёт браузера) | matched → cv_ready | cv_error | cv_skipped → applied | skipped`.
 
 ## Источники
 
@@ -166,6 +166,15 @@ scripts/install_schedule.sh --uninstall  # удалить
 вакансии ждут в статусе `needs_details`. Скажи Claude в интерактивной сессии «обработай pracuj» — скилл
 `pracuj-offers` откроет страницы во встроенном браузере и передаст текст в `./jh pracuj details <key> <файл>`;
 дальше обычные фильтры (гибрид / офис отсеиваются) и CV. `./jh pracuj` — список ждущих.
+
+**Indeed и Glassdoor через письма** (источники `indeed_mail`, `glassdoor_mail`): оба сайта тоже закрыты
+Cloudflare (поиск, страницы вакансий и старый RSS отвечают 403/404), Glassdoor с июля 2026 — часть Indeed.
+Job Hunter читает за 14 дней письма с вакансиями от `*indeed.com` и `*glassdoor.com` (Job Alerts, «вакансия может
+вам подойти») и берёт из карточек название, компанию, место и значки формата работы. Ссылки Indeed — трекинговые
+(`cts.indeed.com/v3/…`), но настоящий адрес с id вакансии (`jk=`) зашит в саму ссылку и расшифровывается без перехода.
+Карточки со значком «гибрид» / «офис» отсеиваются сразу, остальные ждут в `needs_details` и открываются тем же
+скиллом `pracuj-offers` («обработай pracuj» / «обработай indeed»). Рассылки (Job Alerts на «Android Developer»,
+удалёнка) настраиваешь на сайтах сам.
 GlobalLogic периодически отвечает защитой Imperva — тогда в отчёте будет ошибка, обходить её проект не будет.
 
 Для международных досок есть фильтр по локации кандидата (`location_ok_any` в `config.json`):

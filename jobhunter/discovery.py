@@ -31,6 +31,7 @@ BOARD_DOMAINS = {
     "justjoin": "justjoin.it", "nofluffjobs": "nofluffjobs.com", "solidjobs": "solid.jobs", "bulldogjob": "bulldogjob.pl",
     "djinni": "djinni.co", "remoteok": "remoteok.com", "remotive": "remotive.com", "weworkremotely": "weworkremotely.com",
     "globallogic": "globallogic.com", "intellias": "career.intellias.com", "dataart": "dataart.team",
+    "indeed_mail": "indeed.com", "glassdoor_mail": "glassdoor.com",
 }
 TOOLS = ["Skill", "WebSearch", "WebFetch", "Read", "Write", "Grep", "Bash(date:*)"]
 
