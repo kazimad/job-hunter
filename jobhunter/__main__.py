@@ -335,8 +335,12 @@ def main(argv=None) -> int:
             from .salary import ask_rate
             for row in db.by_status(con, a.status):
                 rate, why = ask_rate(db.job_from_row(row), cfg)
+                ask = f"{rate} PLN/h B2B ({why})" if rate else "not set: fill desired_rate.ask_by_level in config.json"
+                override = (json.loads(row["cv_info"] or "{}") or {}).get("ask_override")
+                if override:  # a rate the user set for this one vacancy wins over the rule
+                    ask = f"{override} (set by you for this vacancy)"
                 print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}"
-                      f"\n    ask: {rate} PLN/h B2B ({why})")
+                      f"\n    ask: {ask}")
     except Exception as e:
         log.error("FAILED: %s\n%s", e, traceback.format_exc())
         notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")

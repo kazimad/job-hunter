@@ -30,7 +30,8 @@ Worker rules:
   is closed, stop at once and report `skipped: <reason>` — no application.
 - Rate field: follow `application_defaults._rate_rule`: always the top of the vacancy's range; with no range, by
   level (config desired_rate.ask_by_level). Put the number from `./jh list cv_ready` (`ask: N PLN/h`)
-  into each brief. If the user set a rate for this batch, use that instead.
+  into each brief. If the user set a rate for this batch, use that instead. An `ask:` line marked "set by you for this
+  vacancy" is the user's own rate for it: enter exactly that (its currency and period), never the rule's number.
 - Questions like "biggest challenge", "hardest problem you solved", "what are you most proud of", "key achievement":
   answer with `application_defaults.biggest_challenge_or_proudest` (shorten or translate to fit; keep the facts).
   Put its text into every worker's brief.
