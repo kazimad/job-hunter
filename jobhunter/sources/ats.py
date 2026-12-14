@@ -329,10 +329,85 @@ def _epam(c: dict):
     return list_jobs, lambda job: job
 
 
+# ---------------- SAP SuccessFactors career sites (EY): <host>/<site>/search/?q=android ----------------
+def _successfactors(c: dict):
+    base = c["base"].rstrip("/")            # e.g. https://careers.ey.com
+    site = c["site"]                        # e.g. ey
+
+    def list_jobs() -> List[Job]:
+        out = {}
+        for term in c.get("search", SEARCH_TERMS):
+            start = 0
+            while start < 200:
+                page = get_text(f"{base}/{site}/search/?q={urllib.parse.quote(term)}&startrow={start}")
+                rows = re.findall(r'<tr class="data-row">(.*?)</tr>', page, re.S)
+                for r in rows:
+                    m = re.search(r'<a[^>]*class="jobTitle-link"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r, re.S)
+                    if not m:
+                        continue
+                    href, title = m.group(1), html.unescape(re.sub(r"<[^>]+>", "", m.group(2))).strip()
+                    jid = href.rstrip("/").rsplit("/", 1)[-1]
+                    loc = re.search(r'class="colLocation[^"]*"[^>]*>(.*?)</td>', r, re.S)
+                    loc = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", loc.group(1) if loc else ""))).strip()
+                    out[jid] = _job(c, "successfactors", jid, title=title, url=base + href, location=loc,
+                                    workplace=infer_workplace(title, loc))
+                if len(rows) < 25:
+                    break
+                start += 25
+                polite_pause()
+            polite_pause()
+        return list(out.values())
+
+    def fetch_details(job: Job) -> Job:
+        page = get_text(job.url)
+        m = re.search(r'class="jobdescription"[^>]*>(.*?)</span>\s*(?:</div>|<p class="jobfooter)', page, re.S) \
+            or re.search(r'class="jobdescription"[^>]*>(.*)', page, re.S)
+        job.description = html_to_text(m.group(1)) if m else ""
+        d = re.search(r'itemprop="datePosted"[^>]*content="([^"]+)"', page)
+        job.published_at = d.group(1) if d else job.published_at
+        job.workplace = job.workplace or infer_workplace(job.title, job.location, job.description)
+        job.apply_url, job.details_loaded = job.url, True
+        return job
+    return list_jobs, fetch_details
+
+
+# ---------------- AgileEngine: own WordPress careers site, schema.org JobPosting on each vacancy page ----------------
+def _agileengine(c: dict):
+    def list_jobs() -> List[Job]:
+        page = get_text("https://join.agileengine.com/open-positions/")
+        out = {}
+        for url, title in re.findall(r'<h3 class="job-title">\s*<a href="([^"]+)"[^>]*>(.*?)</a>', page, re.S):
+            title = html.unescape(re.sub(r"<[^>]+>", "", title)).strip()
+            jid = url.rstrip("/").rsplit("/", 1)[-1]
+            out[jid] = _job(c, "agileengine", jid, title=title, url=url)
+        return list(out.values())
+
+    def fetch_details(job: Job) -> Job:
+        page = get_text(job.url)
+        for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S):
+            try:
+                d = json.loads(block, strict=False)
+            except ValueError:
+                continue
+            if d.get("@type") != "JobPosting":
+                continue
+            countries = d.get("applicantLocationRequirements") or []
+            countries = countries if isinstance(countries, list) else [countries]
+            job.location = ", ".join(x.get("name", "") for x in countries if x.get("name"))
+            job.description = html_to_text(d.get("description"))
+            job.skills = [s for s in d.get("skills") or [] if isinstance(s, str)]
+            job.published_at = d.get("datePosted", "")
+            job.workplace = "remote" if d.get("jobLocationType") == "TELECOMMUTE" else infer_workplace(job.description)
+            job.apply_url, job.details_loaded = job.url, True
+            return job
+        raise RuntimeError(f"AgileEngine: no JobPosting data on {job.url}")
+    return list_jobs, fetch_details
+
+
 ADAPTERS = {
-    "ashby": _ashby, "greenhouse": _greenhouse, "lever": _lever, "recruitee": _recruitee,
+    "agileengine": _agileengine, "ashby": _ashby, "greenhouse": _greenhouse, "lever": _lever, "recruitee": _recruitee,
     "smartrecruiters": _smartrecruiters, "workable": _workable, "traffit": _traffit,
-    "personio": _personio, "workday": _workday, "oracle": _oracle, "epam": _epam,
+    "personio": _personio, "workday": _workday, "oracle": _oracle, "epam": _epam, "successfactors": _successfactors,
 }
 
 
