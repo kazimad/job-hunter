@@ -74,6 +74,9 @@ Keep a vacancy only if ALL hold:
 - No hard requirement for a language the candidate does not speak at the required level (compare with `languages`).
 - Work-permit / citizenship requirements ("EU only", "EU citizenship", "right to work in X"): drop only when
   `work_authorization` clearly does not cover them. If it says the candidate meets them, or it is empty, keep the vacancy.
+- Contract type: an unconfirmed contract type (page says only "full-time", or nothing) is NOT a reason to drop the
+  vacancy and NOT something to flag for a check: keep it, we work B2B and the CV states it. Drop only when the page
+  explicitly offers only an incompatible contract (e.g. "employment contract only").
 - If the page states pay and `min_rate` is set, it is not clearly below `min_rate` (convert between hour / month / year and
   currencies roughly). Unknown pay passes.
 

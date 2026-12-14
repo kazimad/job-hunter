@@ -58,7 +58,8 @@ Compare the vacancy's work mode with `candidate.json` → `work_mode`:
   as a confident offer (not a condition), and mention the uncertainty in the final message.
 
 Likewise, if `contract` is restrictive (e.g. "B2B only") and the vacancy explicitly offers only an incompatible contract,
-stop with a one-line reason.
+stop with a one-line reason. If the vacancy does NOT state the contract type (or only says "full-time"), do not stop and
+do not ask: continue, and state the candidate's contract (e.g. "B2B") in the CV's logistics line and the cover letter's close.
 
 ## Step 3 — Tailor the content
 

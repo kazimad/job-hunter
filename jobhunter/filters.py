@@ -99,7 +99,10 @@ def full_check(job: Job, cfg: dict) -> str:
     ok_locations = cfg.get("location_ok_any", [])
     # a bare "Remote" / "Remote job" without a country restricts nothing
     loc_rest = re.sub(r"(?i)\b(remote|job|jobs|fully|full|work from home|wfh|100%|only)\b|[^\w]", "", job.location or "")
-    if job.location and loc_rest and ok_locations and not _has_any(job.location, ok_locations):
+    # Discovery vacancies are already checked against the candidate's country by the job-discovery skill, and their
+    # "location" is a free-text note about the page ("100% Remote (page header shows Nairobi)"), not a list of allowed regions
+    if (job.source != "discovery" and job.location and loc_rest and ok_locations
+            and not _has_any(job.location, ok_locations)):
         return f"location: {job.location[:60]}"
     body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
     must = cfg.get("body_must_mention_any", [])
