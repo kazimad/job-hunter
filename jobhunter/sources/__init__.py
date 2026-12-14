@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import Dict
 
 from . import ats, indeed_mail, pracuj_mail
-from . import (bolt, bulldogjob, dataart, djinni, globallogic, intellias, justjoin, nofluffjobs, remoteok, remotive,
-               solidjobs, weworkremotely)
+from . import (bolt, bulldogjob, dataart, djinni, globallogic, himalayas, hn_hiring, intellias, justjoin, nofluffjobs,
+               remoteok, remotive, solidjobs, weworkremotely, workingnomads)
 
 # name -> (list_jobs, fetch_details)
 # pracuj.pl and theprotocol.it are not parsed: both sit behind a Cloudflare bot challenge,
@@ -22,6 +22,9 @@ SOURCES: Dict[str, tuple] = {
     "remoteok": (remoteok.list_jobs, remoteok.fetch_details),
     "remotive": (remotive.list_jobs, remotive.fetch_details),
     "weworkremotely": (weworkremotely.list_jobs, weworkremotely.fetch_details),
+    "himalayas": (himalayas.list_jobs, himalayas.fetch_details),
+    "workingnomads": (workingnomads.list_jobs, workingnomads.fetch_details),
+    "hn_hiring": (hn_hiring.list_jobs, hn_hiring.fetch_details),
     "pracuj_mail": (pracuj_mail.list_jobs, pracuj_mail.fetch_details),
     # Indeed / Glassdoor: Cloudflare as well; their job emails are read instead, pages open in the built-in browser
     "indeed_mail": (indeed_mail.list_indeed, indeed_mail.fetch_details),
