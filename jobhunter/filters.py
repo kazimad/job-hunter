@@ -33,6 +33,36 @@ def avoided_company(company: str, cfg: dict) -> str:
     return ""
 
 
+# A vacancy limited to a region on paper ("Remote - USA") can still be open to a contractor abroad: companies hire
+# freelancers / B2B contractors worldwide through Deel, Remote, Oyster or a direct service agreement. contractor_open()
+# finds that wording; a hard residency / work-authorization requirement cancels it.
+_CONTRACTOR_RX = re.compile(
+    r"independent contractors?|\bcontractors?\b[^.\n]{0,80}\b(?:worldwide|globally|anywhere|internationally|europe\w*|outside (?:of )?the (?:us|u\.s\.|united states))\b|"
+    r"\b(?:worldwide|globally|anywhere|international|europe\w*)\b[^.\n]{0,80}\bcontractors?\b|"
+    r"\bb2b (?:contract\w*|agreement|basis|invoice\w*|engagement|cooperation)\b|\b(?:on|via|through|as) (?:a )?b2b\b|\bcontract b2b\b|"
+    r"service agreement|contractor agreement|\bpaid (?:via|through) (?:deel|remote\.com|oyster|wise|payoneer)\b|"
+    r"\b(?:via|through|using) (?:deel|oyster|remote\.com)\b", re.I)
+_RESIDENCY_RX = re.compile(
+    r"(?:must|need to|required to|have to) (?:be )?(?:legally )?(?:authori[sz]ed|eligible|permitted) to work in the (?:us|u\.s\.|united states|usa)|"
+    r"(?:must|need to|required to|have to) (?:be )?(?:located|based|reside|live|residing|living) (?:in|within) the (?:us|u\.s\.|united states|usa)|"
+    r"(?:us|u\.s\.|usa)[- ](?:based|residents?|citizens?)(?: only)?\b|\bus (?:work )?authori[sz]ation|"
+    r"(?:no|not) (?:able to )?(?:provide )?(?:visa )?sponsorship[^.\n]{0,40}(?:us|united states)|"
+    r"(?:only|must) (?:consider|hire|accept)[^.\n]{0,40}(?:us|u\.s\.|united states) (?:residents|citizens|candidates)", re.I)
+
+
+def contractor_open(job: Job) -> str:
+    """Contractor-friendly wording in a REMOTE vacancy ("independent contractor", "B2B contract", "contractors worldwide",
+    "via Deel", ...) and no hard US residency / work-authorization requirement; "" otherwise. Physical-office vacancies
+    never qualify: only a remote role can be done from abroad."""
+    if job.workplace != "remote":
+        return ""
+    text = f"{job.title}\n{job.location}\n{(job.description or '')[:8000]}"
+    if _RESIDENCY_RX.search(text):
+        return ""
+    m = _CONTRACTOR_RX.search(text)
+    return m.group(0)[:40] if m else ""
+
+
 # Office presence hidden in the description of a vacancy that the board lists as "remote"
 # ("1 dzień w miesiącu biuro w Warszawie", "4 days in the office", "hybrid model").
 _OFFICE_RX = [re.compile(p, re.I) for p in (
@@ -102,7 +132,7 @@ def full_check(job: Job, cfg: dict) -> str:
     # Discovery vacancies are already checked against the candidate's country by the job-discovery skill, and their
     # "location" is a free-text note about the page ("100% Remote (page header shows Nairobi)"), not a list of allowed regions
     if (job.source != "discovery" and job.location and loc_rest and ok_locations
-            and not _has_any(job.location, ok_locations)):
+            and not _has_any(job.location, ok_locations) and not contractor_open(job)):
         return f"location: {job.location[:60]}"
     body = f"{job.title}\n{' '.join(job.skills)}\n{job.description}"
     must = cfg.get("body_must_mention_any", [])
