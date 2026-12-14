@@ -73,7 +73,9 @@ Keep a vacancy only if ALL hold:
 - The role matches `target_roles` / `summary` in profession and level (it is the same kind of job, at a level the candidate's
   experience fits — not a clearly more junior role or an unrelated job that only shares a keyword).
 - Work mode fits `work_mode`: for `remote` — fully remote or not stated (hybrid / on-site → drop; remote limited to a region
-  that excludes the candidate's `country`, e.g. "US only" for someone outside the US → drop); for `hybrid` / `onsite` — the
+  that excludes the candidate's `country`, e.g. "US only" for someone outside the US → drop, EXCEPT a vacancy that explicitly
+  accepts contractors / B2B / freelancers from abroad — "independent contractor", "contractors worldwide", "paid via
+  Deel" — with no hard residency / work-authorization requirement: keep it and say so in `description`); for `hybrid` / `onsite` — the
   workplace is in or within commuting distance of `city` (or remote); for `any` — remote, or located near `city`.
 - Not older than 30 days when a posting date is visible.
 - No hard requirement for a language the candidate does not speak at the required level (compare with `languages`).
