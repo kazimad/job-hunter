@@ -245,6 +245,9 @@ def main(argv=None) -> int:
     pj.add_argument("action", nargs="?", default="list", choices=["list", "details"])
     pj.add_argument("key", nargs="?", default="")
     pj.add_argument("file", nargs="?", default="", help="text of the offer page, saved from the built-in browser")
+    ss = sub.add_parser("sources", help="Per-source results by week: new / passed filters / applied")
+    ss.add_argument("names", nargs="*", help="sources to show (default: all), e.g. himalayas hn_hiring")
+    ss.add_argument("--weeks", type=int, default=6)
     ls = sub.add_parser("list", help="Print vacancies by status")
     ls.add_argument("status", nargs="?", default="cv_ready")
     a = ap.parse_args(argv)
@@ -331,6 +334,9 @@ def main(argv=None) -> int:
                 refresh_docs(cfg)
             else:
                 print(json.dumps(pracuj_mail.pending(db.connect()), ensure_ascii=False, indent=1))
+        elif a.cmd == "sources":
+            from .source_stats import report
+            print(report(db.connect(), a.names, a.weeks))
         elif a.cmd == "list":
             con = db.connect()
             from .salary import ask_rate
