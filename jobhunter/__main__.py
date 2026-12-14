@@ -224,6 +224,7 @@ def main(argv=None) -> int:
     sub.add_parser("excel", help="Sync the Excel tracker now")
     ds = sub.add_parser("discover", help="Search the open web for new vacancies (job-discovery skill; weekly schedule)")
     ds.add_argument("--from", dest="from_file", default="", help="Ingest a saved data/discovery/<run>/result.json instead of searching")
+    ds.add_argument("--focus", default="", help="Search focus for this run, e.g. 'us-contractors' (see the job-discovery skill)")
     cp = sub.add_parser("companies", help="Company boards suggested by discovery: list | add N | ignore N")
     cp.add_argument("action", nargs="?", default="", choices=["", "add", "ignore"])
     cp.add_argument("num", nargs="?", type=int, default=0)
@@ -284,7 +285,7 @@ def main(argv=None) -> int:
         elif a.cmd == "claude-token":
             return secrets.setup_claude_token()
         elif a.cmd == "discover":
-            dsc = discover(cfg, a.from_file)
+            dsc = discover(cfg, a.from_file, a.focus)
             refresh_docs(cfg)
             announce("Job Hunter — поиск новых вакансий завершён", d=dsc)
         elif a.cmd == "companies":

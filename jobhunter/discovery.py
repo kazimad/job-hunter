@@ -72,7 +72,7 @@ def _profile(cfg: dict) -> dict:
     }
 
 
-def _context(cfg: dict, run_dir: Path) -> Path:
+def _context(cfg: dict, run_dir: Path, focus: str = "") -> Path:
     con = db.connect()
     urls = run_dir / "known_urls.txt"
     urls.write_text("\n".join(r[0] for r in con.execute("SELECT url FROM jobs") if r[0]), encoding="utf-8")
@@ -96,6 +96,7 @@ def _context(cfg: dict, run_dir: Path) -> Path:
                          + ["linkedin.com"],
         "known_urls_file": str(urls),
         "avoid_companies": cfg.get("avoid_companies", []),
+        "focus": focus or d.get("focus", ""),
         **prof,
     }
     p = run_dir / "context.json"
@@ -103,10 +104,10 @@ def _context(cfg: dict, run_dir: Path) -> Path:
     return p
 
 
-def _run_skill(cfg: dict) -> Tuple[dict, Path]:
+def _run_skill(cfg: dict, focus: str = "") -> Tuple[dict, Path]:
     run_dir = DIR / datetime.now().strftime("%Y-%m-%d_%H%M")
     run_dir.mkdir(parents=True, exist_ok=True)
-    ctx = _context(cfg, run_dir)
+    ctx = _context(cfg, run_dir, focus)
     out = run_dir / "result.json"
     (run_dir / "vacancies").mkdir(exist_ok=True)
     d = cfg.get("discovery") or {}
@@ -190,7 +191,7 @@ def _save_suggestions(cfg: dict, found: List[dict]) -> int:
     return added
 
 
-def discover(cfg: dict, from_file: str = "") -> dict:
+def discover(cfg: dict, from_file: str = "", focus: str = "") -> dict:
     """Run the skill, ingest its vacancies, store company suggestions. Returns stats for the report."""
     from .pipeline import process_jobs
     stats = {"seen": 0, "new": 0, "matched": 0, "rejected": 0, "errors": 0, "error_details": [],
@@ -202,7 +203,7 @@ def discover(cfg: dict, from_file: str = "") -> dict:
         run_dir = Path(from_file).expanduser().parent
         res = _collect(run_dir, Path(from_file).expanduser())
     else:
-        res, run_dir = _run_skill(cfg)
+        res, run_dir = _run_skill(cfg, focus)
     if not res:
         stats["errors"] += 1
         stats["error_details"].append(f"поиск: скилл не вернул результат, см. {run_dir}")

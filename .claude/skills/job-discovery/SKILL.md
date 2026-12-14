@@ -51,6 +51,16 @@ If a field is empty, don't guess a value for it — just don't filter or search 
 
 ## Step 2 — Search
 
+If the context file has a non-empty `focus`, it narrows this run and wins over the generic query mix below:
+- `us-contractors` — companies OUTSIDE the candidate's region (mainly US startups and scale-ups, also Canada/UK) that hire
+  independent contractors / B2B / freelancers from Europe and pay in USD/EUR. Query ideas: `"independent contractor" Android
+  Kotlin remote Europe`, `"contractors worldwide" "Android" engineer`, `"paid via Deel" Android`, `"Europe time zone"
+  "Android" contractor`, `site:wellfound.com Android remote Europe`, `site:workatastartup.com Android remote`,
+  `"Who is hiring" Android contractor remote Europe`, funding news ("Series A" mobile app, hiring Android) then the company's
+  careers page. Keep a US-labelled vacancy only if the page explicitly accepts contractors from abroad and has no hard US
+  residency / work-authorization requirement (see Step 3); note the stated timezone overlap and the pay currency in `description`.
+  Mark `employer_type` as usual; prefer the end customer.
+
 Build the queries from `target_roles` + `search_terms`, adapted to `work_mode`, `country` and `city`. Vary them:
 - In English and in the local language(s) of `country` (translate the role titles and words like "remote", "job",
   "vacancy" the way local job ads write them), when the candidate speaks that language or the job market uses English.
