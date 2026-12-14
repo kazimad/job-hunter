@@ -155,7 +155,8 @@ def _to_job(v: dict) -> Job:
         workplace=(v.get("workplace") or "").strip().lower(), location=v.get("location") or "",
         seniority=(v.get("seniority") or "").lower(), salary=v.get("salary") or "",
         skills=[s for s in v.get("skills") or [] if isinstance(s, str)],
-        description=(v.get("description") or "")[:15000], apply_url=v.get("apply_url") or url,
+        description=(("Employer type: agency\n" if str(v.get("employer_type", "")).lower() == "agency" else "")
+                     + (v.get("description") or ""))[:15000], apply_url=v.get("apply_url") or url,
         published_at=v.get("posted") or "", details_loaded=True,
     )
 

@@ -339,8 +339,10 @@ def main(argv=None) -> int:
                 override = (json.loads(row["cv_info"] or "{}") or {}).get("ask_override")
                 if override:  # a rate the user set for this one vacancy wins over the rule
                     ask = f"{override} (set by you for this vacancy)"
+                from .agency import agency_reason
+                ag = agency_reason(db.job_from_row(row), cfg)
                 print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}"
-                      f"\n    ask: {ask}")
+                      f"\n    ask: {ask}" + (f" | agency ({ag})" if ag else " | direct"))
     except Exception as e:
         log.error("FAILED: %s\n%s", e, traceback.format_exc())
         notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")

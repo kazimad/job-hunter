@@ -263,11 +263,13 @@ def top_rate(job) -> float:
 
 
 def priority(job, cfg: dict) -> tuple:
-    """Sort key: confirmed >= desired rate first, then salary unknown, then slightly below; higher rate first."""
+    """Sort key: direct employers before agencies; then confirmed >= desired rate, then salary unknown, then slightly
+    below; higher rate first."""
+    from .agency import agency_reason
     rmin = min_rate(cfg)
     top = top_rate(job)
     group = 0 if top and top >= rmin else 1 if not top else 2
-    return (group, -top)
+    return (1 if agency_reason(job, cfg) else 0, group, -top)
 
 
 # ---------------- the rate to ask for in an application ----------------

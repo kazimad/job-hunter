@@ -24,6 +24,11 @@ Arguments: `$ARGUMENTS` = `<output json path> <context json path>`.
   don't fetch a page whose search snippet already shows it is closed, on-site, the wrong role or a known company.
 - **Never fetch a URL on a `known_domains` site** (or its subdomains): Job Hunter already parses those boards, so such a
   vacancy is either already known or will be found there. Drop it straight from the search results.
+- **Prefer direct employers.** The candidate wants the end customer (a company hiring for its own product), not an
+  agency, outsourcing / outstaff company or recruiter: they pay higher rates. Aim your searches at product companies and
+  their own career pages / ATS boards first; when you meet an intermediary (recruiter posting, "our client", client not
+  named, staff augmentation, software house), save the vacancy only after the direct ones and mark it
+  `"employer_type": "agency"`. Direct employers get `"employer_type": "direct"`; unsure → `"unknown"`.
 - **Save each verified vacancy once**, as its own file `<vacancies_dir>/NNN.json` (001, 002, …) right after verifying it —
   the process can be killed at any moment and those files are what survives. Never rewrite earlier vacancy files.
 - Stop when you have `max_vacancies` verified vacancies or a budget is used up.
@@ -101,7 +106,8 @@ One file per verified vacancy, `<vacancies_dir>/NNN.json`:
   "posted": "YYYY-MM-DD or empty",
   "skills": ["Stakeholder management", "Budgeting"],
   "description": "the vacancy text as plain text (responsibilities, requirements, offer) — up to ~4000 chars",
-  "apply_url": "https://...",          "found_via": "the search query"
+  "apply_url": "https://...",          "found_via": "the search query",
+  "employer_type": "direct" | "agency" | "unknown"
 }
 ```
 
