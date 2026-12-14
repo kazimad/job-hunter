@@ -20,7 +20,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Callable, List, Tuple
 
-from ..http import get_json, get_json_h, get_text, polite_pause
+from ..http import get_json, get_json_h, get_text, next_data, polite_pause
 from ..models import Job, html_to_text
 from ..salary import make_range
 
@@ -404,8 +404,91 @@ def _agileengine(c: dict):
     return list_jobs, fetch_details
 
 
+# ---------------- Vinted: Next.js careers site, Greenhouse EU jobs are embedded in __NEXT_DATA__ of /jobs ----------------
+def _vinted(c: dict):
+    def list_jobs() -> List[Job]:
+        pp = next_data(get_text(c.get("url") or "https://careers.vinted.com/jobs"))
+        out = {}
+        for board in ((pp.get("jobs") or {}).get("dataMap") or {}).values():
+            for j in board.get("jobs") or []:
+                jid = str(j["id"])
+                offices = [o.get("location") or o.get("name") or "" for o in j.get("offices") or []]
+                loc = "; ".join(dict.fromkeys(x for x in offices if x)) or ", ".join(
+                    x for x in [(j.get("city") or {}).get("name"), (j.get("country") or {}).get("name")] if x)
+                desc = html_to_text(html.unescape(j.get("content") or ""))
+                out[jid] = _job(c, "vinted", jid, title=j.get("title", ""), url=j.get("absolute_url", ""),
+                                location=loc, workplace="hybrid" if re.search(r"\bhybrid|hybryd", desc, re.I) else infer_workplace(j.get("title", ""), loc),
+                                description=desc, apply_url=j.get("absolute_url", ""),
+                                published_at=j.get("first_published") or j.get("updated_at") or "", details_loaded=True)
+        if not out:
+            raise RuntimeError("Vinted: no jobs in __NEXT_DATA__ (site layout changed?)")
+        return list(out.values())
+    return list_jobs, lambda job: job
+
+
+# ---------------- Allegro: jobs.allegro.eu WordPress JSON (/wp-json/api/v1/offer?page=N) + SAP SuccessFactors job pages ----------------
+def _allegro(c: dict):
+    def list_jobs() -> List[Job]:
+        out, page, pages = {}, 1, 1
+        while page <= pages and page <= 40:
+            d = get_json(f"https://jobs.allegro.eu/wp-json/api/v1/offer?page={page}")
+            pages = int(d.get("max_pages") or 1)
+            for o in d.get("offers") or []:
+                jid = str(o["id"])
+                out[jid] = _job(c, "allegro", jid, title=html.unescape(o.get("name", "")), url=o.get("url", ""),
+                                location=o.get("location") or "", apply_url=o.get("url", ""))
+            page += 1
+            polite_pause()
+        return list(out.values())
+
+    def fetch_details(job: Job) -> Job:
+        page = get_text(job.url)
+        m = re.search(r'itemprop="description"[^>]*>(.*)', page, re.S)
+        body = m.group(1) if m else ""
+        cut = re.search(r'<div class="joblayouttoken|<div class="jobFooter|</main>', body)
+        job.description = html_to_text(body[:cut.start()] if cut else body[:60000])
+        if not job.description:
+            raise RuntimeError(f"Allegro: no description on {job.url}")
+        loc = re.search(r'class="jobGeoLocation">\s*(.*?)\s*</span>', page, re.S)
+        job.location = html.unescape(re.sub(r"\s+", " ", loc.group(1))).strip() if loc else job.location
+        a = re.search(r'class="[^"]*dialogApplyBtn[^"]*"[^>]*href="([^"]+)"', page)
+        job.apply_url = urllib.parse.urljoin(job.url, html.unescape(a.group(1))) if a else job.url
+        job.workplace = "hybrid" if re.search(r"\bhybrid|hybryd", job.description, re.I) \
+            else infer_workplace(job.title, job.location, job.description[:1500])
+        job.details_loaded = True
+        return job
+    return list_jobs, fetch_details
+
+
+# ---------------- Booksy: careers.booksy.com (Chatter ATS feed over Workable) /api/jobs ----------------
+def _booksy(c: dict):
+    def list_jobs() -> List[Job]:
+        out, page = {}, 1
+        while page <= 20:
+            d = get_json_h(f"https://careers.booksy.com/api/jobs?page={page}",
+                           {"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
+            for j in d.get("jobs") or []:
+                jid = str(j["id"])
+                loc = j.get("formatted_address") or j.get("location_country") or ""
+                countries = j.get("custom_label_1") or ""
+                remote = str(j.get("location_telecommuting")) == "1" or str(j.get("contract_type", "")).lower() == "remote"
+                out[jid] = _job(c, "booksy", jid, title=j.get("job_title", ""), url=j.get("job_url", ""),
+                                location=countries or loc,
+                                workplace="remote" if remote else infer_workplace(j.get("job_title", ""), loc),
+                                description=html_to_text(j.get("description_html")),
+                                apply_url=j.get("application_url") or j.get("job_url", ""),
+                                published_at=j.get("ats_created_timestamp_utc") or j.get("first_seen_timestamp") or "",
+                                details_loaded=True)
+            if page >= int(d.get("results_pages") or 1):
+                break
+            page += 1
+            polite_pause()
+        return list(out.values())
+    return list_jobs, lambda job: job
+
+
 ADAPTERS = {
-    "agileengine": _agileengine, "ashby": _ashby, "greenhouse": _greenhouse, "lever": _lever, "recruitee": _recruitee,
+    "agileengine": _agileengine, "vinted": _vinted, "allegro": _allegro, "booksy": _booksy, "ashby": _ashby, "greenhouse": _greenhouse, "lever": _lever, "recruitee": _recruitee,
     "smartrecruiters": _smartrecruiters, "workable": _workable, "traffit": _traffit,
     "personio": _personio, "workday": _workday, "oracle": _oracle, "epam": _epam, "successfactors": _successfactors,
 }
