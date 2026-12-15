@@ -37,7 +37,10 @@ These are the pracuj-specific steps for a worker handling a `cv_ready` vacancy w
   skip it and tell the user.
 - Answers for the employer's questions (rate, contract, work mode, start date, languages, consents) are in
   config.json → application_defaults; for a rate field follow its `_rate_rule` (top of the vacancy's range;
-  no range -> by level: config desired_rate.ask_by_level; `./jh list` prints it). Consents: required + future recruitments; never marketing; never create an
+  no range -> by level: config desired_rate.ask_by_level; `./jh list` prints it). Checkboxes and fields: tick EVERY required checkbox (including a required
+  "marketing consent" — the user's standing decision) and fill EVERY required field from `application_defaults` / the CV;
+  optional consents (marketing, newsletters, SMS / WhatsApp, partners, job alerts) stay OFF, except "future recruitments"
+  (always ticked); a required question with no truthful answer -> held. Never create an
   account on the employer's portal.
 - The browser can upload only files inside the project folder: copy the CV PDF to `data/upload/` (git-ignored),
   upload it from there, and delete the copy afterwards.

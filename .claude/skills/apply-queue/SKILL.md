@@ -36,7 +36,12 @@ Worker rules:
   answer with `application_defaults.biggest_challenge_or_proudest` (shorten or translate to fit; keep the facts).
   Put its text into every worker's brief.
 - "Share your apps / portfolio / Google Play links": `application_defaults.app_links` (also in every brief).
-- Contract: B2B only. Consents: required + future recruitments; never marketing or sharing with partners.
+- Contract: B2B only.
+- Checkboxes and fields: tick EVERY required checkbox (privacy / GDPR / terms / truthfulness declarations, and a
+  required "marketing consent" too — the form won't submit without it; this is the user's standing decision) and fill EVERY
+  required field from `application_defaults` and the CV. Optional consents stay OFF (marketing, newsletters, SMS /
+  WhatsApp, sharing with partners, job-alert subscriptions) — except "future recruitments", which is always ticked.
+  Truthfulness still wins: a required question with no truthful answer in `application_defaults` / the CV → `held`.
 - Upload: Chrome extension `file_upload` with the absolute CV path; the built-in browser can upload only from
   `data/upload/` (copy there, delete afterwards).
 - Never type passwords, never create accounts, never solve captchas: stop and report `held: <reason>` instead.
