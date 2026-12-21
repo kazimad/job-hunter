@@ -81,7 +81,7 @@ def setup_mail() -> int:
         return 1
     import imaplib
     try:
-        m = imaplib.IMAP4_SSL(host)
+        m = imaplib.IMAP4_SSL(host, timeout=60)
         m.login(user, pwd)
         m.logout()
     except Exception as e:

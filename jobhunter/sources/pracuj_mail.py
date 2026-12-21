@@ -122,7 +122,7 @@ def list_jobs() -> List[Job]:
         raise RuntimeError("почта не настроена: выполни ./jh mail-setup")
 
     def run() -> List[Job]:
-        m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
+        m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"), timeout=60)
         m.login(creds["user"], creds["password"])
         try:
             folder = _all_mail(m) if "gmail" in creds.get("host", "") else "INBOX"

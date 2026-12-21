@@ -87,7 +87,7 @@ def _fetch(since: date, companies: Iterable[str], limit: int = 80) -> List[dict]
     if not creds:
         raise RuntimeError("почта не настроена: выполни ./jh mail-setup")
     names = [c.lower() for c in companies if c and len(c) >= 3]
-    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
+    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"), timeout=60)
     m.login(creds["user"], creds["password"])
     try:
         folder = _all_mail(m) if "gmail" in creds.get("host", "") else "INBOX"
@@ -135,7 +135,7 @@ def _archive(message_ids: List[str]) -> List[str]:
     creds = load("mail.json")
     if not creds or not message_ids:
         return []
-    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"))
+    m = imaplib.IMAP4_SSL(creds.get("host", "imap.gmail.com"), timeout=60)
     m.login(creds["user"], creds["password"])
     done: List[str] = []
     try:
