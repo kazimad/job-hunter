@@ -124,7 +124,8 @@ def important_report(title: str, f: dict = None, t: dict = None, excel_err: str 
         out += [f"• <a href=\"{e(x['url'])}\">{e(x['company'])} — {e(x['title'])}</a>" for x in t["done"][:8]]
         if len(t["done"]) > 8:
             out.append(f"• и ещё {len(t['done']) - 8}")
-    if f is not None and f.get("needs_details"):
+    # with "browser_offers_auto" a scheduled Claude session opens them: nothing for the user to do
+    if f is not None and f.get("needs_details") and not load_cfg().get("browser_offers_auto"):
         out.append(f"🌐 pracuj.pl / Indeed / Glassdoor: {f['needs_details']} вакансий ждут браузер (скажи Claude «обработай pracuj»)")
     if d is not None and d.get("new_companies"):
         out.append(f"🏢 Поиск предложил новых компаний: {d['new_companies']} → /companies")
@@ -241,9 +242,9 @@ def main(argv=None) -> int:
     sub.add_parser("telegram", help="Connect your Telegram bot for reports (interactive)")
     sub.add_parser("bot", help="Listen for commands sent to your Telegram bot (launchd keeps it running)")
     sub.add_parser("test-notify", help="Send a test report to macOS + Telegram")
-    pj = sub.add_parser("pracuj", help="pracuj.pl / Indeed / Glassdoor offers waiting for the browser: list | details KEY FILE")
-    pj.add_argument("action", nargs="?", default="list", choices=["list", "details"])
-    pj.add_argument("key", nargs="?", default="")
+    pj = sub.add_parser("pracuj", help="pracuj.pl / Indeed / Glassdoor offers waiting for the browser: list | mail | details KEY FILE | blocked REASON")
+    pj.add_argument("action", nargs="?", default="list", choices=["list", "mail", "details", "blocked"])
+    pj.add_argument("key", nargs="?", default="", help="vacancy key; for 'blocked': what stopped the browser")
     pj.add_argument("file", nargs="?", default="", help="text of the offer page, saved from the built-in browser")
     ss = sub.add_parser("sources", help="Per-source results by week: new / passed filters / applied")
     ss.add_argument("names", nargs="*", help="sources to show (default: all), e.g. himalayas hn_hiring")
@@ -331,8 +332,21 @@ def main(argv=None) -> int:
             if a.action == "details":
                 mod = indeed_mail if a.key.split(":")[0] in ("indeed", "glassdoor") else pracuj_mail
                 print(mod.ingest_page(cfg, a.key, Path(a.file).expanduser().read_text(encoding="utf-8")))
+                from .filters import fit_warnings
+                con = db.connect()
+                row = db.get(con, a.key)
+                warn = row and row["status"] == "matched" and fit_warnings(db.job_from_row(row), cfg)
+                if warn:
+                    print(f"  ⚠ {warn}")
                 refresh_docs(cfg)
+            elif a.action == "blocked":
+                n = len(pracuj_mail.pending(db.connect()))
+                err = telegram.send(f"🌐 <b>Не могу открыть вакансии в Chrome</b>\n{html.escape(a.key or 'причина не указана')}\nЖдут: {n}")
+                print(err or "sent")
             else:
+                if a.action == "mail":  # only the job sites' emails, no boards: new offers join the waiting list
+                    fetch({**cfg, "companies": [], "sources": [s for s in cfg.get("sources", []) if s.endswith("_mail")]})
+                    refresh_docs(cfg)
                 print(json.dumps(pracuj_mail.pending(db.connect()), ensure_ascii=False, indent=1))
         elif a.cmd == "sources":
             from .source_stats import report
@@ -350,6 +364,9 @@ def main(argv=None) -> int:
                 ag = agency_reason(db.job_from_row(row), cfg)
                 print(f"{row['key']}\n    {row['title']} | {row['company']} | {row['reason']} {row['cv_folder']}"
                       f"\n    ask: {ask}" + (f" | agency ({ag})" if ag else " | direct"))
+                from .filters import fit_warnings
+                if fit_warnings(db.job_from_row(row), cfg):
+                    print(f"    ⚠ {fit_warnings(db.job_from_row(row), cfg)}")
     except Exception as e:
         log.error("FAILED: %s\n%s", e, traceback.format_exc())
         notify("Job Hunter — ошибка", f"{type(e).__name__}: {e}"[:200], f"Команда {a.cmd} упала, см. data/logs")

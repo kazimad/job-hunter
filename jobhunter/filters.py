@@ -90,6 +90,78 @@ def office_requirement(text: str) -> str:
     return ""
 
 
+# Requirements written only in the text of the offer ("Biegła znajomość języka polskiego", "React Native" under
+# "Nasze wymagania"), which the structured language / skill fields of a board often miss.
+_FLUENT = r"(?:fluen\w*|native(?!-)|proficien\w*|advanced|excellent|very good|c1|c2|biegł\w*|płynn\w*|bardzo dobr\w*|ojczyst\w*|b2|good|dobr\w*)"
+_POLISH = r"(?:(?-i:Polish)\b|(?:język\w* |j )?polsk(?:i|iego|im)\b)"
+# the words between the level and the language must not name another language ("fluent English, Polish is a plus")
+_GAP = r"(?:(?!english|angielsk|german|niemieck)[^.;\n]){0,40}?"
+_POLISH_RX = re.compile(rf"\b{_FLUENT}\b{_GAP}\b{_POLISH}|\b{_POLISH}{_GAP}\b{_FLUENT}\b|"
+                        rf"\b{_FLUENT}\b[^.;\n]{{0,30}}?(?:english|angielsk\w*) ?(?:and|&|oraz|i) (?:(?:język\w* |j ?)?polsk(?:i|iego|im)\b|(?-i:Polish)\b)", re.I)
+_NICE_RX = re.compile(r"\b(?:nice to have|good to have|a plus|as a plus|advantage\w*|preferred|bonus|optional\w*|is relevant|helpful|welcome\w*|"
+                      r"mile widzian\w*|atut\w*|dodatkow\w* plus\w*)", re.I)
+_REQ_HEAD_RX = re.compile(r"^\W*(?:wymagane|(?:nasze )?wymagania|oczekujemy|requirements|required\b.{0,30}|must[- ]haves?|"
+                          r"what (?:we(?:'re| are)? (?:expect|look\w*)|you(?:'ll)? (?:need|bring)).{0,20}|"
+                          r"(?:your )?(?:qualifications|skills)(?: (?:and|&) experience)?)\W*$", re.I)
+_OTHER_HEAD_RX = re.compile(r"^\W*(?:mile widziane|nice[- ]to[- ]haves?|good to have|preferred\b.{0,30}|bonus\b.{0,20}|"
+                            r"to oferujemy|oferujemy|we offer|what we offer|benefits|o projekcie|about\b.{0,30}|"
+                            r"(?:twój )?zakres obowiązków|responsibilities|etapy rekrutacji)\W*$", re.I)
+_ENGLISH_C_RX = re.compile(rf"(?:english|angielsk\w*){_GAP.replace('english|angielsk|', '')}\b(c1|c2)\b|"
+                           r"\b(c1|c2)\b[^.;\n]{0,15}(?:english|angielsk)", re.I)
+
+
+def _no_abbr_dots(text: str) -> str:
+    """"min. C1", "j. polskiego": the dot of an abbreviation must not end the sentence."""
+    return re.sub(r"(?i)\b(min|j|jęz)\.", r"\1", text or "")
+
+
+def required_lines(text: str) -> list:
+    """Lines of the offer's requirements sections (nice-to-have and other sections left out)."""
+    out, inside = [], False
+    for line in (text or "").split("\n"):
+        if _REQ_HEAD_RX.match(line.strip()):
+            inside = True
+        elif _OTHER_HEAD_RX.match(line.strip()):
+            inside = False
+        elif inside and line.strip():
+            out.append(line.strip())
+    return out
+
+
+def own_level(cfg: dict, code: str) -> str:
+    """The candidate's own level, upper case, from config "language_levels", or '' when it is not set."""
+    return str((cfg.get("language_levels") or {}).get(code, "")).upper()
+
+
+def text_requirement(job: Job, cfg: dict) -> str:
+    """Hard requirement of the offer text that the candidate does not meet, or ''."""
+    text = _no_abbr_dots(job.description)
+    if "pl" in {k.lower() for k in cfg.get("required_language_blocklist", {})}:
+        for line in text.split("\n"):
+            for sentence in re.split(r"(?<=[.!?;])\s+", line):
+                if _POLISH_RX.search(sentence) and not _NICE_RX.search(sentence):
+                    own = own_level(cfg, "pl")
+                    return f"requires {'Polish above ' + own if own else 'fluent Polish'} ('{sentence.strip()[:80]}')"
+    for line in required_lines(text):
+        tech = _has_any(line, cfg.get("missing_skills_blocklist", []))
+        # "React Native or Kotlin", "Flutter lub natywnie": an alternative the candidate does meet
+        if tech and not _NICE_RX.search(line) and not re.search(r"\b(?:or|lub|albo)\b", line, re.I):
+            return f"requires {tech}, not in your CV"
+    return ""
+
+
+def fit_warnings(job: Job, cfg: dict) -> str:
+    """Gaps that don't reject a vacancy but must be shown with it, or ''. Needs config "language_levels": {"en": …}."""
+    own = own_level(cfg, "en")
+    if not own:
+        return ""
+    m = _ENGLISH_C_RX.search(_no_abbr_dots(job.description))
+    level = next((g for g in m.groups() if g), "") if m else ""
+    level = level or next((str(l.get("level", "")) for l in job.languages if str(l.get("code", "")).lower() == "en"
+                           and str(l.get("level", "")).lower() in ("c1", "c2") and l.get("type") != "NICE"), "")
+    return f"требуют английский {level.upper()} (у тебя {own})" if level.upper() > own else ""
+
+
 def quick_check(job: Job, cfg: dict) -> str:
     title = job.title
     avoided = avoided_company(job.company, cfg)
@@ -145,4 +217,7 @@ def full_check(job: Job, cfg: dict) -> str:
             continue
         if code in block and level in block[code]:
             return f"requires language {code.upper()} {lang.get('level')}"
+    gap = text_requirement(job, cfg)
+    if gap:
+        return gap
     return salary.check(job, cfg)
