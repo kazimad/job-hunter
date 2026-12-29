@@ -1,34 +1,39 @@
 ---
 name: pracuj-offers
-description: Load pracuj.pl, Indeed and Glassdoor vacancies that Job Hunter found in those sites' emails and that wait in status needs_details, by opening each offer page in the built-in browser, and apply to queued pracuj.pl vacancies in that browser. Interactive sessions only. Use when the user says "обработай pracuj", "обработай indeed", "обработай glassdoor", "pracuj.pl вакансии", "вакансии из писем", or approves sending ("отправляй") a queue that has pracuj.pl vacancies.
+description: Load pracuj.pl, Indeed and Glassdoor vacancies that Job Hunter found in those sites' emails and that wait in status needs_details, by opening each offer page in Chrome, and apply to queued pracuj.pl vacancies in that browser. Interactive sessions, or the Claude app's daily scheduled task for loading details only (it never applies). Use when the user says "обработай pracuj", "обработай indeed", "обработай glassdoor", "pracuj.pl вакансии", "вакансии из писем", or approves sending ("отправляй") a queue that has pracuj.pl vacancies.
 ---
 
-# pracuj.pl offers (interactive, built-in browser)
+# pracuj.pl offers (interactive, the user's Chrome)
 
 pracuj.pl blocks unattended HTTP clients (Cloudflare). Job Hunter reads the recommendation emails itself and keeps the
 vacancies whose title / salary / company pass the filters in status `needs_details`. Their pages are opened here, in
-the built-in browser, the way a person would open them. Never try to get around the bot check: if a page shows a
-challenge or CAPTCHA, stop and ask the user to open that page once in the browser pane themselves.
+the user's Chrome (Claude in Chrome tools), the way a person would open them. Never try to get around the bot check: if a page shows a
+challenge or CAPTCHA, stop and ask the user to open that page once in Chrome themselves.
 
 Indeed (`indeed:<jk>` keys) and Glassdoor (`glassdoor:<id>` keys) work the same way: Job Hunter reads their job
 alert / match emails, and their job pages are opened here with the same commands. Indeed's page shows the work mode
 in the job header ("Remote", "Hybrid work", "Zdalnie", "Hybrydowo"); keep the page text as it is.
 
+In a scheduled run nobody is there to help: on a challenge, a CAPTCHA, a sign-in page or a missing Chrome, stop, run
+`./jh pracuj blocked "<what and on which site>"` (one Telegram message) and finish. Never apply from a scheduled run.
+
 ## Load the details
 
+0. In a scheduled run start with `./jh pracuj mail`: it reads the job sites' new emails first and prints the same list as step 1.
 1. `./jh pracuj` prints a JSON list of `{key, url, title, company}`.
-2. For each item: open `url` in the built-in browser (`navigate`), take the text with `get_page_text`
+2. For each item: open `url` in Chrome (`navigate`), take the text with `get_page_text`
    (max_chars 20000), write it to a file in the scratchpad, then run
    `./jh pracuj details <key> <file>` (any key: pracuj, indeed, glassdoor). It prints `matched` or `rejected — <reason>` and the work mode it found.
    Don't summarize or edit the page text; Job Hunter parses it.
 3. Report in one short list: matched (title | company | work mode) and how many were rejected and why.
-   Matched vacancies get their CVs in the next `./jh tailor` / weekly run, or now with `./jh tailor --key <key>`.
+   For every matched one also name what the offer requires that the candidate lacks (the `⚠` line, technologies,
+   languages), in the same report, before any CV is made. Matched vacancies get their CVs in the next `./jh tailor` / weekly run, or now with `./jh tailor --key <key>`.
 
 ## Apply (only after the user's "отправляй" for the queue)
 
 Sending is orchestrated by the apply-queue skill (a worker per vacancy as soon as its CV is ready, in parallel).
 These are the pracuj-specific steps for a worker handling a `cv_ready` vacancy with a key starting `pracuj:`:
-- Open its URL. The user must already be signed in to pracuj.pl in the browser pane; if the page asks to log in,
+- Open its URL. The user must already be signed in to pracuj.pl in Chrome; if the page asks to log in,
   stop and ask them to sign in there (never type a password).
 - Click «Aplikuj» / «Aplikuj szybko». Often pracuj.pl then says the employer wants its own form
   («Pracodawca prosi o wypełnienie swojego formularza»): «Kontynuuj aplikowanie» opens that form (sii.pl, elevato,

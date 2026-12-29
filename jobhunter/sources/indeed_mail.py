@@ -39,9 +39,9 @@ COUNTRIES = {"pl": "Poland", "uk": "United Kingdom", "de": "Germany", "nl": "Net
 # Work-mode badges as Indeed / Glassdoor print them (posting language, not the site's UI language).
 # Checked on short text pieces of a card only, so a description preview ("no hybrid, fully remote") never counts.
 REMOTE_RX = re.compile(r"^(?:zdalnie|praca zdalna|remote(?: work| job)?|fully remote|100% remote|remote in .+|"
-                       r"work from home|home office|zdalna|homeoffice|télétravail|teletrabajo|remoto)$", re.I)
+                       r"work from home|home office|zdalna|дистанційно|віддалено|homeoffice|télétravail|teletrabajo|remoto)$", re.I)
 HYBRID_RX = re.compile(r"^(?:hybrydowo|praca hybrydowa|hybrid(?: work| remote(?: in .+)?)?|hybrid remote|hybryda|"
-                       r"hybride|híbrido|ibrido)$", re.I)
+                       r"hybride|híbrido|ibrido|змішаний тип присутності|гібридна робота)$", re.I)
 OFFICE_RX = re.compile(r"^(?:stacjonarnie|praca stacjonarna|on-?site|in[- ]person|in office|office|"
                        r"vor ort|presencial|in sede)$", re.I)
 # Card links that are not the job itself

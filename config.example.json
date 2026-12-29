@@ -11,6 +11,9 @@
   "body_must_mention_any": [],
   "avoid_companies": [],
   "required_language_blocklist": {},
+  "missing_skills_blocklist": [],
+  "language_levels": {},
+  "_language_levels_note": "your own levels, e.g. {\"en\": \"B1\"}: an offer that asks for English C1 / C2 above yours is shown with a warning",
   "max_cv_per_run": 15,
   "max_per_company": 2,
   "ats_min_coverage": 80,
@@ -24,6 +27,8 @@
     "max_vacancies": 20,
     "max_age_days": 30
   },
+  "browser_offers_auto": false,
+  "_browser_offers_auto_note": "true = a scheduled task in the Claude app opens pracuj.pl / Indeed / Glassdoor offers by itself (README), so Telegram does not ask you to",
   "schedule": {
     "run": {"weekday": 1, "hour": 14},
     "discover": {"weekday": 2, "hour": 14},
